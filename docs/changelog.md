@@ -1,6 +1,7 @@
 # 3.3.0
 
 - Use the shared oj-designsystem app header with accessible active navigation, watcher status and responsive overflow in narrow windows.
+- Add light and dark themes with the shared Appearance toggle, system preference and saved selection across restarts.
 
 # 3.2.1
 

@@ -11,7 +11,7 @@ import {
 import { renderApp } from './ui.js';
 import { createUrlImporter } from './url-import.js';
 import { createBrowserImports } from './browser-import.js';
-import { closeDialog, confirmDialog, initAppHeaders, initDialogs, initDropdowns, openDialog } from './vendor/oj-designsystem/index.js';
+import { closeDialog, confirmDialog, initAppHeaders, initDialogs, initDropdowns, initTheme, openDialog } from './vendor/oj-designsystem/index.js';
 
 const { invoke } = window.__TAURI__.core;
 const dialogApi = window.__TAURI__.dialog;
@@ -81,6 +81,8 @@ let browserImports;
 
 window.addEventListener('DOMContentLoaded', async () => {
     cacheElements();
+    const cleanupTheme = initTheme(document, { storageKey: 'bulkpixel-theme' });
+    window.addEventListener('pagehide', cleanupTheme, { once: true });
     const cleanupDialogs = initDialogs(document);
     window.addEventListener('pagehide', cleanupDialogs, { once: true });
     bindEvents();
@@ -225,6 +227,18 @@ function cacheElements() {
 }
 
 function bindEvents() {
+    const settingsTrigger = document.querySelector('#app-settings-trigger');
+    const settingsDialog = document.querySelector('#app-settings-dialog');
+    settingsTrigger.addEventListener('click', event => {
+        event.preventDefault();
+        // The shared overflow menu restores focus before the modal takes ownership.
+        setTimeout(() => openDialog(settingsDialog, {
+            trigger: settingsTrigger.closest('[data-oj-dropdown-menu][hidden]')
+                ? document.querySelector('.oj-app-header-more [data-oj-dropdown-trigger]')
+                : settingsTrigger,
+        }), 0);
+    });
+
     elements.statisticsTrigger.addEventListener('click', () => {
         void openStatistics();
     });

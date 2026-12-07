@@ -1030,7 +1030,7 @@ body {
         inset: 0;
         display: block;
         border-radius: var(--oj-radius-lg);
-        background: color-mix(in srgb, var(--oj-bg) 40%, transparent);
+        background: var(--oj-overlay);
         cursor: default;
     }
 }
@@ -1054,6 +1054,6 @@ body {
     .image-inspector-scrim:not([hidden]) {
         position: fixed;
         border-radius: 0;
-        background: color-mix(in srgb, var(--oj-bg) 60%, transparent);
+        background: var(--oj-overlay);
     }
 }
