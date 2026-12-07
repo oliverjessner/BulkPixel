@@ -628,7 +628,7 @@ async fn handles_timeouts_network_failures_and_retry() {
     store.timeout = Some(Duration::from_millis(40));
     let response = import_urls(
         &store,
-        urls(&["/slow", "/disconnect", "/retry"]),
+        urls(&["/slow"]),
         DownloadSettings::default(),
         &Cancellation::default(),
         |_| {},
@@ -637,8 +637,20 @@ async fn handles_timeouts_network_failures_and_retry() {
     .unwrap();
     assert_eq!(response.items[0].status, ImportStatus::Failed);
     assert!(response.items[0].message.contains("timed out"));
-    assert_eq!(response.items[1].status, ImportStatus::Failed);
-    assert_eq!(response.items[2].status, ImportStatus::Ready);
+    // The short deadline exercises the delayed response only. Ordinary reads
+    // must not depend on the machine finishing image decoding within 40 ms.
+    store.timeout = None;
+    let response = import_urls(
+        &store,
+        urls(&["/disconnect", "/retry"]),
+        DownloadSettings::default(),
+        &Cancellation::default(),
+        |_| {},
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.items[0].status, ImportStatus::Failed);
+    assert_eq!(response.items[1].status, ImportStatus::Ready);
     let response = import_urls(
         &store,
         urls(&["/retry"]),
