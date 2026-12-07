@@ -14,16 +14,36 @@
     </head>
     <body class="oj-app">
         <div class="app-shell">
-            <header class="oj-panel app-header">
+            <header class="oj-app-header" data-oj-app-header>
                 <button
                     id="statistics-trigger"
-                    class="oj-button oj-button-ghost brand-group"
+                    class="oj-button oj-button-ghost oj-app-header-brand"
                     type="button"
-                    aria-label="BulkPixel"
+                    aria-label="BulkPixel statistics"
                 >
-                    <img class="brand-logo" src="/assets/icons/logo.png" alt="BulkPixel logo" />
+                    <img class="oj-app-header-logo" src="/assets/icons/logo.png" alt="" width="32" height="32" />
                 </button>
-                <div
+                <nav class="oj-app-header-nav" aria-label="Main view">
+                    <div id="app-mode-toggle" class="oj-nav" data-oj-app-header-links>
+                        <a class="oj-nav-link app-mode-button" href="#convert-view" data-view="convert" aria-current="page">
+                            <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span>Convert</span>
+                        </a>
+                        <a class="oj-nav-link app-mode-button" href="#presets-view" data-view="presets">
+                            <i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Presets</span>
+                        </a>
+                        <a class="oj-nav-link app-mode-button" href="#magic-view" data-view="magic">
+                            <i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>Watched Folders</span>
+                        </a>
+                    </div>
+                    <div class="oj-dropdown oj-app-header-more" data-oj-dropdown hidden>
+                        <button class="oj-button oj-button-ghost" type="button" data-oj-dropdown-trigger>
+                            More <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                        </button>
+                        <div class="oj-menu" data-oj-dropdown-menu aria-label="More navigation" hidden></div>
+                    </div>
+                </nav>
+                <div class="oj-app-header-actions">
+                  <div
                     id="global-watcher-status"
                     class="oj-status global-watcher-status"
                     data-kind="idle"
@@ -33,26 +53,8 @@
                 >
                     <span class="oj-status-dot watcher-status-dot" aria-hidden="true"></span>
                     <span id="global-watcher-status-label" class="watcher-status-label">No watched folders</span>
+                  </div>
                 </div>
-                <nav id="app-mode-toggle" class="oj-nav app-mode-toggle" aria-label="Main view">
-                    <button
-                        class="oj-nav-link app-mode-button"
-                        type="button"
-                        data-view="convert"
-                        aria-pressed="true"
-                    >
-                        <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
-                        Convert
-                    </button>
-                    <button class="oj-nav-link app-mode-button" type="button" data-view="presets" aria-pressed="false">
-                        <i class="fa-solid fa-sliders" aria-hidden="true"></i>
-                        Presets
-                    </button>
-                    <button class="oj-nav-link app-mode-button" type="button" data-view="magic" aria-pressed="false">
-                        <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
-                        Watched Folders
-                    </button>
-                </nav>
             </header>
 
             <main id="convert-view" class="workspace app-view">

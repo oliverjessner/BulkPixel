@@ -16,8 +16,8 @@
                 "title": "BulkPixel",
                 "width": 1380,
                 "height": 1000,
-                "minWidth": 1380,
-                "minHeight": 1000,
+                "minWidth": 640,
+                "minHeight": 640,
                 "center": true,
                 "resizable": true
             }

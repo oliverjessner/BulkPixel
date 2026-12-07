@@ -5,6 +5,8 @@ The symlink points to the app binary. Running the binary without arguments opens
 
 The macOS Dock menu provides `Convert`, `Presets`, and `Watched Folders` shortcuts for navigating the running desktop app. The CLI exposes the same workflows through `bulkpixel convert`, `bulkpixel presets`, and `bulkpixel watched-folders`; these commands operate in the terminal instead of switching desktop views.
 
+The desktop app header and its responsive navigation are presentation controls; terminal workflows continue to use the commands above, with shared presets and conversion behavior.
+
 ## Install
 
 Install BulkPixel and the CLI with Homebrew:

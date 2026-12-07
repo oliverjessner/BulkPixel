@@ -422,7 +422,7 @@ async function evaluate(cdp, expression) {
     return response.result.value;
 }
 
-function buildTauriMock(origin, fixtures, websiteImport) {
+export function buildTauriMock(origin, fixtures, websiteImport) {
     const { version: appVersion } = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
     const copies = new Map();
     const loadedImages = fixtures.map(fixture => {
