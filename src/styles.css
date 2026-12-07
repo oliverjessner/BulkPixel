@@ -17,7 +17,25 @@ body {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
     gap: var(--oj-space-3);
-    padding: var(--oj-space-5) var(--oj-space-6);
+    padding: 0 var(--oj-space-6) var(--oj-space-5);
+}
+
+/* Keep the shared header flush with the titlebar, with status centered between brand and navigation. */
+.app-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    margin-inline: calc(-1 * var(--oj-space-6));
+    border-block-end: 0;
+}
+
+.app-header .oj-app-header-brand {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+}
+
+.app-header[data-oj-app-header-ready] .oj-app-header-brand {
+    max-inline-size: 100%;
 }
 
 .global-watcher-status {
