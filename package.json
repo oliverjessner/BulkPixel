@@ -41,6 +41,6 @@
     "dependencies": {
         "add": "2.0.9",
         "fetchary": "3.2.0",
-        "oj-designsystem": "1.0.0"
+        "oj-designsystem": "*"
     }
 }
