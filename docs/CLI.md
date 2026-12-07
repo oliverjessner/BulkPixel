@@ -9,6 +9,8 @@ The desktop app header and its responsive navigation are presentation controls; 
 
 Desktop **Settings → Appearance** controls the app's light or dark theme, following the system until a choice is saved; this visual preference does not affect terminal output or conversion settings.
 
+The desktop app menu and **Settings → About BulkPixel** open the same About modal with native app metadata and links opened in the default browser; terminal users can read the same release version with `bulkpixel --version`.
+
 ## Install
 
 Install BulkPixel and the CLI with Homebrew:

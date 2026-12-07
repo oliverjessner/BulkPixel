@@ -11,6 +11,7 @@ import {
 import { renderApp } from './ui.js';
 import { createUrlImporter } from './url-import.js';
 import { createBrowserImports } from './browser-import.js';
+import { createAboutModal } from './about.js';
 import { closeDialog, confirmDialog, initAppHeaders, initDialogs, initDropdowns, initTheme, openDialog } from './vendor/oj-designsystem/index.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -85,6 +86,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     window.addEventListener('pagehide', cleanupTheme, { once: true });
     const cleanupDialogs = initDialogs(document);
     window.addEventListener('pagehide', cleanupDialogs, { once: true });
+    const about = createAboutModal({ appApi: window.__TAURI__.app, eventApi, invoke });
+    window.addEventListener('pagehide', () => about.dispose(), { once: true });
     bindEvents();
     const cleanupHeader = initAppHeaders(document);
     window.addEventListener('pagehide', cleanupHeader, { once: true });
@@ -115,6 +118,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     const cleanupPresetDropdown = initDropdowns(elements.presetDropdown);
     window.addEventListener('pagehide', cleanupPresetDropdown, { once: true });
     await bindAppNavigation();
+    await about.start().catch(error => console.error('Unable to initialize the About menu:', error));
     await hydrateAppVersion();
     await bindOpenedFiles();
     await hydrateDefaultOutputDirectory();

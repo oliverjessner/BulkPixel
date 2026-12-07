@@ -868,6 +868,22 @@
                     <p class="oj-helper">Follows your system appearance until you choose a theme.</p>
                 </section>
             </div>
+            <div class="oj-dialog-footer">
+                <button class="oj-button oj-button-secondary" type="button" data-about-open>About BulkPixel</button>
+            </div>
+        </dialog>
+
+        <dialog id="about-dialog" class="oj-dialog" data-oj-dialog aria-labelledby="about-title">
+            <div class="oj-dialog-header">
+                <h2 id="about-title" class="oj-dialog-title">About</h2>
+                <button class="oj-icon-button" type="button" data-oj-dialog-close aria-label="Close About" autofocus>
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div class="oj-dialog-body">
+                <p id="about-message" class="oj-inline-message" role="status" hidden></p>
+                <div id="about-content"></div>
+            </div>
         </dialog>
 
         <dialog id="url-import-dialog" class="oj-dialog url-import-dialog" data-oj-dialog

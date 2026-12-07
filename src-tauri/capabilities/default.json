@@ -4,6 +4,8 @@
   "description": "Capability for the main BulkPixel window",
   "windows": ["main"],
   "permissions": [
+    "core:app:allow-name",
+    "core:app:allow-version",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "dialog:allow-open"
