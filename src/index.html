@@ -15,7 +15,7 @@
     </head>
     <body class="oj-app">
         <div class="app-shell">
-            <header class="oj-app-header" data-oj-app-header>
+            <header class="oj-app-header app-header" data-oj-app-header>
                 <button
                     id="statistics-trigger"
                     class="oj-button oj-button-ghost oj-app-header-brand"
@@ -23,7 +23,21 @@
                     aria-label="BulkPixel statistics"
                 >
                     <img class="oj-app-header-logo" src="/assets/icons/logo.png" alt="" width="32" height="32" />
+                    <span class="oj-app-header-name">BulkPixel</span>
                 </button>
+                <div class="oj-app-header-actions">
+                  <div
+                    id="global-watcher-status"
+                    class="oj-status global-watcher-status"
+                    data-kind="idle"
+                    aria-live="polite"
+                    aria-atomic="true"
+                    title="No watched folders are configured."
+                >
+                    <span class="oj-status-dot watcher-status-dot" aria-hidden="true"></span>
+                    <span id="global-watcher-status-label" class="watcher-status-label">No watched folders</span>
+                  </div>
+                </div>
                 <nav class="oj-app-header-nav" aria-label="Main view">
                     <div id="app-mode-toggle" class="oj-nav" data-oj-app-header-links>
                         <a class="oj-nav-link app-mode-button" href="#convert-view" data-view="convert" aria-current="page">
@@ -46,19 +60,7 @@
                         <div class="oj-menu" data-oj-dropdown-menu aria-label="More navigation" hidden></div>
                     </div>
                 </nav>
-                <div class="oj-app-header-actions">
-                  <div
-                    id="global-watcher-status"
-                    class="oj-status global-watcher-status"
-                    data-kind="idle"
-                    aria-live="polite"
-                    aria-atomic="true"
-                    title="No watched folders are configured."
-                >
-                    <span class="oj-status-dot watcher-status-dot" aria-hidden="true"></span>
-                    <span id="global-watcher-status-label" class="watcher-status-label">No watched folders</span>
-                  </div>
-                </div>
+
             </header>
 
             <main id="convert-view" class="workspace app-view">

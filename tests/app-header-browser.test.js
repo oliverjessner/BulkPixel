@@ -7,6 +7,15 @@ test('shared app header preserves navigation, status and statistics across wide 
     const { page } = await appBrowser(t);
     const originalLinks = await page.$$('.app-mode-button');
     assert.equal(originalLinks.length, 3);
+    const layout = await page.evaluate(() => {
+        const header = document.querySelector('header');
+        const status = document.querySelector('#global-watcher-status').getBoundingClientRect();
+        return {height:header.getBoundingClientRect().height, top:header.getBoundingClientRect().top,
+            border:getComputedStyle(header).borderBottomWidth,
+            name:header.querySelector('.oj-app-header-name').textContent,
+            centered:Math.abs((status.left + status.right) / 2 - innerWidth / 2) < 1};
+    });
+    assert.deepEqual(layout, {height:64,top:0,border:'0px',name:'BulkPixel',centered:true});
     for (const view of ['presets', 'magic', 'convert']) {
         await page.click(`[data-view="${view}"]`);
         assert.equal(await page.$eval(`[data-view="${view}"]`, node => node.getAttribute('aria-current')), 'page');
