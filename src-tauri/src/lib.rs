@@ -1,4 +1,3 @@
-#[cfg(target_os = "macos")]
 mod about;
 mod app_navigation;
 mod browser_host;
@@ -6,6 +5,7 @@ mod browser_import;
 mod cli;
 #[cfg(target_os = "macos")]
 mod dock_menu;
+mod external_links;
 mod image_metadata;
 mod image_pipeline;
 mod magic_directories;
@@ -15,6 +15,7 @@ mod url_import;
 
 use app_navigation::{AppNavigationState, AppView};
 use browser_import::{BrowserImportState, PendingImports};
+use external_links::open_external_url;
 use image_metadata::inspect_image_metadata;
 use image_pipeline::{convert_images, default_output_directory, probe_images};
 use magic_directories::{
@@ -83,6 +84,11 @@ async fn get_default_output_directory() -> Result<String, String> {
 #[tauri::command]
 fn get_app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
+}
+
+#[tauri::command]
+fn take_about_request(state: tauri::State<'_, about::AboutState>) -> bool {
+    state.take()
 }
 
 #[tauri::command]
@@ -262,6 +268,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(OpenedFilesState::default())
         .manage(AppNavigationState::default())
+        .manage(about::AboutState::default())
         .manage(BrowserImportState::default())
         .manage(UrlImportState::default())
         .manage(MagicWatcherState::default())
@@ -281,6 +288,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_default_output_directory,
             get_app_version,
+            take_about_request,
+            open_external_url,
             show_in_finder,
             probe_images_command,
             inspect_image_metadata_command,

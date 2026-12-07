@@ -2,6 +2,7 @@
 
 - Use the shared oj-designsystem app header with accessible active navigation, watcher status and responsive overflow in narrow windows.
 - Add light and dark themes with the shared Appearance toggle, system preference and saved selection across restarts.
+- Replace the native About panel with the shared themed modal, runtime app metadata and native browser links from both the app menu and Settings.
 
 # 3.2.1
 
