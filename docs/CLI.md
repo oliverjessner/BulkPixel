@@ -7,6 +7,8 @@ The macOS Dock menu provides `Convert`, `Presets`, and `Watched Folders` shortcu
 
 The desktop app header and its responsive navigation are presentation controls; terminal workflows continue to use the commands above, with shared presets and conversion behavior.
 
+Desktop **Settings → Appearance** controls the app's light or dark theme, following the system until a choice is saved; this visual preference does not affect terminal output or conversion settings.
+
 ## Install
 
 Install BulkPixel and the CLI with Homebrew:

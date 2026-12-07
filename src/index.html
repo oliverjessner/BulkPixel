@@ -7,6 +7,7 @@
             name="description"
             content="BulkPixel is a local-first desktop utility for bulk image conversion and resizing."
         />
+        <script src="/vendor/oj-designsystem/theme-init.js" data-oj-theme-storage-key="bulkpixel-theme"></script>
         <link rel="stylesheet" href="/vendor/oj-designsystem/styles.css" />
         <link rel="stylesheet" href="/styles.css" />
         <title>BulkPixel</title>
@@ -33,6 +34,9 @@
                         </a>
                         <a class="oj-nav-link app-mode-button" href="#magic-view" data-view="magic">
                             <i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>Watched Folders</span>
+                        </a>
+                        <a id="app-settings-trigger" class="oj-nav-link" href="#app-settings-dialog" aria-haspopup="dialog">
+                            <i class="fa-solid fa-gear" aria-hidden="true"></i><span>Settings</span>
                         </a>
                     </div>
                     <div class="oj-dropdown oj-app-header-more" data-oj-dropdown hidden>
@@ -841,6 +845,30 @@
                 </div>
             </footer>
         </div>
+
+        <dialog id="app-settings-dialog" class="oj-dialog" data-oj-dialog aria-labelledby="app-settings-title">
+            <div class="oj-dialog-header">
+                <h2 id="app-settings-title" class="oj-dialog-title">App Settings</h2>
+                <button class="oj-icon-button" type="button" data-oj-dialog-close aria-label="Close settings">
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div class="oj-dialog-body">
+                <section class="oj-stack" aria-labelledby="appearance-title">
+                    <div class="oj-toolbar">
+                        <div>
+                            <h3 id="appearance-title" class="oj-heading-3">Appearance</h3>
+                            <p class="oj-body-muted">Use a light or dark theme.</p>
+                        </div>
+                        <button class="oj-icon-button oj-theme-toggle" type="button" data-oj-theme-toggle aria-label="Dark theme" aria-pressed="false">
+                            <i class="fa-solid fa-sun" data-oj-theme-icon="light" aria-hidden="true"></i>
+                            <i class="fa-solid fa-moon" data-oj-theme-icon="dark" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <p class="oj-helper">Follows your system appearance until you choose a theme.</p>
+                </section>
+            </div>
+        </dialog>
 
         <dialog id="url-import-dialog" class="oj-dialog url-import-dialog" data-oj-dialog
             aria-labelledby="url-import-title" aria-describedby="url-import-description">
