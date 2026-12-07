@@ -1,3 +1,7 @@
+# 3.3.0
+
+- Use the shared oj-designsystem app header with accessible active navigation, watcher status and responsive overflow in narrow windows.
+
 # 3.2.1
 
 - Add previewable build-artifact cleanup after successful publishing, with shared locking and protection for source files and unverified releases.

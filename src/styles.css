@@ -20,30 +20,6 @@ body {
     padding: var(--oj-space-5) var(--oj-space-6);
 }
 
-.app-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--oj-space-3);
-    padding: var(--oj-space-3) var(--oj-space-4);
-}
-
-.brand-group {
-    display: flex;
-    align-items: center;
-    gap: var(--oj-space-2);
-    min-width: 0;
-    padding: 0;
-    text-align: left;
-    cursor: pointer;
-}
-
-.brand-logo {
-    width: 28px;
-    height: 28px;
-    object-fit: contain;
-}
-
 .global-watcher-status {
     min-width: 0;
 }
@@ -139,10 +115,6 @@ body {
 
 .statistics-timeline dd {
     text-align: right;
-}
-
-.app-mode-button {
-    white-space: nowrap;
 }
 
 .workspace {
@@ -956,15 +928,9 @@ body {
         min-height: 100vh;
     }
 
-    .app-header,
     .action-bar {
         flex-direction: column;
         align-items: stretch;
-    }
-
-    .global-watcher-status,
-    .app-mode-toggle {
-        width: 100%;
     }
 
     .statistics-formats {
@@ -973,10 +939,6 @@ body {
 
     .statistics-section-row {
         grid-template-columns: 1fr;
-    }
-
-    .app-mode-button {
-        flex: 1;
     }
 
     .field-row.split {

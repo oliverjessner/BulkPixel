@@ -11,7 +11,7 @@ import {
 import { renderApp } from './ui.js';
 import { createUrlImporter } from './url-import.js';
 import { createBrowserImports } from './browser-import.js';
-import { closeDialog, confirmDialog, initDialogs, initDropdowns, openDialog } from './vendor/oj-designsystem/index.js';
+import { closeDialog, confirmDialog, initAppHeaders, initDialogs, initDropdowns, openDialog } from './vendor/oj-designsystem/index.js';
 
 const { invoke } = window.__TAURI__.core;
 const dialogApi = window.__TAURI__.dialog;
@@ -84,6 +84,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     const cleanupDialogs = initDialogs(document);
     window.addEventListener('pagehide', cleanupDialogs, { once: true });
     bindEvents();
+    const cleanupHeader = initAppHeaders(document);
+    window.addEventListener('pagehide', cleanupHeader, { once: true });
     const urlImporter = createUrlImporter({
         invoke, eventApi,
         isBusy: () => state.isProcessing || state.isImporting,
@@ -234,7 +236,8 @@ function bindEvents() {
     });
 
     elements.appModeButtons.forEach(button => {
-        button.addEventListener('click', () => {
+        button.addEventListener('click', event => {
+            event.preventDefault();
             selectAppView(button.dataset.view);
         });
     });
@@ -841,7 +844,11 @@ function selectAppView(view, { fromDock = false } = {}) {
     }
     render();
     if (fromDock) {
-        elements.appModeButtons.find(button => button.dataset.view === view)?.focus();
+        const destination = elements.appModeButtons.find(button => button.dataset.view === view);
+        const target = destination?.closest('[data-oj-dropdown-menu][hidden]')
+            ? document.querySelector('.oj-app-header-more [data-oj-dropdown-trigger]')
+            : destination;
+        target?.focus();
     }
 }
 

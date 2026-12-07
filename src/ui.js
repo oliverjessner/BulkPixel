@@ -171,7 +171,8 @@ function renderView(state, elements) {
 
     for (const button of elements.appModeButtons) {
         const isActive = button.dataset.view === state.view;
-        button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        if (isActive) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
     }
 }
 
