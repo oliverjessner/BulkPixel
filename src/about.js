@@ -1,21 +1,20 @@
-import { createAboutPanel, openDialog, closeDialog } from './vendor/oj-designsystem/index.js';
+import { createAboutModal, toast } from './vendor/oj-designsystem/index.js';
 
-export function createAboutModal({ appApi, eventApi, invoke }) {
-    const dialog = document.querySelector('#about-dialog');
-    const content = document.querySelector('#about-content');
-    const message = document.querySelector('#about-message');
+export function createAppAbout({ appApi, eventApi, invoke }) {
     const buttons = [...document.querySelectorAll('[data-about-open]')];
-    let panel;
+    let modal;
     let loading;
     let unlisten;
     let disposed = false;
 
-    async function loadPanel() {
-        if (panel) return;
+    const onOpenError = () => toast('The link could not be opened in your browser. Please try again.', {type:'error', root:modal.node});
+
+    async function loadModal() {
+        if (modal) return modal;
         if (!loading) {
             loading = Promise.all([appApi.getName(), appApi.getVersion()]).then(([appName, version]) => {
                 if (disposed) return;
-                panel = createAboutPanel({
+                modal = createAboutModal({
                     appName, version,
                     logo: '/assets/icons/logo.png',
                     description: 'Convert and resize images in batches, entirely on your Mac.',
@@ -23,43 +22,29 @@ export function createAboutModal({ appApi, eventApi, invoke }) {
                     license: 'MIT',
                     website: 'https://oliverjessner.at/bulkpixel',
                     sourceCode: 'https://github.com/oliverjessner/BulkPixel',
-                    headingLevel: 3,
+                    accent: getComputedStyle(document.documentElement).getPropertyValue('--oj-accent').trim(),
                     onOpenExternal: url => invoke('open_external_url', { url }),
                 });
-                content.append(panel.node);
+                document.body.append(modal.node);
+                modal.node.addEventListener('oj:openerror', onOpenError);
+                return modal;
             }).finally(() => { loading = null; });
         }
-        await loading;
+        return loading;
     }
 
     async function show(trigger = document.activeElement) {
         if (disposed) return;
-        openDialog(dialog, { trigger });
-        message.hidden = Boolean(panel);
-        message.dataset.ojKind = 'info';
-        message.textContent = 'Loading app information…';
         try {
-            await loadPanel();
-            if (!disposed) message.hidden = true;
+            const about = await loadModal();
+            if (!disposed) about.open(trigger);
         } catch {
-            if (!disposed) {
-                message.hidden = false;
-                message.dataset.ojKind = 'error';
-                message.textContent = 'App information could not be loaded. Close About and try again.';
-            }
+            if (!disposed) toast('App information could not be loaded. Please try again.', {type:'error'});
         }
     }
 
     const onButton = event => { void show(event.currentTarget); };
-    const onBackdrop = event => { if (event.target === dialog) closeDialog(dialog); };
-    const onOpenError = () => {
-        message.hidden = false;
-        message.dataset.ojKind = 'error';
-        message.textContent = 'The link could not be opened in your browser. Please try again.';
-    };
     buttons.forEach(button => button.addEventListener('click', onButton));
-    dialog.addEventListener('click', onBackdrop);
-    dialog.addEventListener('oj:openerror', onOpenError);
 
     async function consumeRequest() {
         if (await invoke('take_about_request')) await show();
@@ -68,7 +53,9 @@ export function createAboutModal({ appApi, eventApi, invoke }) {
     return {
         async start() {
             unlisten = await eventApi.listen('show-about', () => {
-                void consumeRequest().catch(onOpenError);
+                void consumeRequest().catch(() => {
+                    if (!disposed) toast('About could not be opened. Please try again.', {type:'error'});
+                });
             });
             if (disposed) { unlisten(); return; }
             await consumeRequest();
@@ -77,11 +64,9 @@ export function createAboutModal({ appApi, eventApi, invoke }) {
             disposed = true;
             unlisten?.();
             buttons.forEach(button => button.removeEventListener('click', onButton));
-            dialog.removeEventListener('click', onBackdrop);
-            dialog.removeEventListener('oj:openerror', onOpenError);
-            closeDialog(dialog);
-            panel?.dispose();
-            panel?.node.remove();
+            modal?.node.removeEventListener('oj:openerror', onOpenError);
+            modal?.dispose();
+            modal?.node.remove();
         },
     };
 }

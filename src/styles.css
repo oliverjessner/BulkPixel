@@ -76,11 +76,6 @@ body {
     width: min(620px, calc(100vw - var(--oj-space-8)));
 }
 
-#about-content {
-    display: grid;
-    justify-items: center;
-}
-
 .statistics-content {
     display: grid;
     margin-top: var(--oj-space-5);
