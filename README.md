@@ -123,7 +123,7 @@ npm run dev
 | `npm run check:fast` | Run static checks and Node.js tests. |
 | `npm run check` | Run static checks, Node.js tests, Rust tests and browser suites. |
 
-Browser tests run the actual frontend with mocked Tauri APIs and fixture data. They require Chrome; use `npm run test:ui:install` or set `CHROME_PATH` to an executable Chrome/Chromium browser. Linux installations also need Chrome's system libraries. There is no separate browser development mode; `npm run dev` starts Tauri. The quality workflow runs JavaScript and browser checks on Linux and native tests and compilation on macOS, without publishing a release.
+Browser tests run the actual frontend with mocked Tauri APIs and fixture data. They require Chrome; use `npm run test:ui:install` or set `CHROME_PATH` to an executable Chrome/Chromium browser. Linux installations also need Chrome's system libraries. There is no separate browser development mode; `npm run dev` starts Tauri. The quality workflow runs static checks and Node.js tests on Linux, and browser suites, native tests and compilation on macOS, without publishing a release.
 
 ## Changelog
 
