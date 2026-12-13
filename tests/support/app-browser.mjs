@@ -2,19 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import http from 'node:http';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildFixtureData, buildTauriMock, readWebsiteImportFixture } from '../../scripts/screenshots.mjs';
+import { puppeteer, requireChromeExecutable } from '../../scripts/ui-browser.mjs';
 
 const root = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const require = createRequire(import.meta.url);
-// Reuse the browser driver already shipped with the pinned Fetchary package.
-const puppeteer = createRequire(require.resolve('fetchary'))('puppeteer-core');
-export const chromePath = [process.env.CHROME_PATH,
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium',
-].find(candidate => candidate && fs.existsSync(candidate));
+export const chromePath = requireChromeExecutable();
 
 export async function appBrowser(t, { width = 1380, height = 1000, scenario = 'empty', initialize, colorScheme = 'light', persist = false } = {}) {
     let browser;

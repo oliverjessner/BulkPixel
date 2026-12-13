@@ -177,11 +177,15 @@ brew install --cask bulkpixel
 
 ## Validation Checklist
 
+Use Node 26.11.1 and Rust 1.94.0 from the checked-in toolchain files. The shared command contract is documented in README.md: `npm run check:fast` runs read-only static checks and Node tests; `npm test` includes Rust tests; `npm run check` also requires the browser suites. `npm run test:ui` must fail when Chrome is missing. Install its locked browser with `npm run test:ui:install` or provide `CHROME_PATH`.
+
+Native checks require macOS and Homebrew `dav1d`/`pkgconf`. `npm run build:check` compiles and links without installers. Keep CI checks independent of publishing.
+
 Before finishing changes that affect conversion, presets, CLI, release, or packaging, run the relevant checks:
 
 ```sh
-cargo check --manifest-path src-tauri/Cargo.toml
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo check --locked --manifest-path src-tauri/Cargo.toml
+cargo test --locked --manifest-path src-tauri/Cargo.toml
 sh -n scripts/publish.sh
 node --check scripts/bundle-macos-dylibs.mjs
 git diff --check

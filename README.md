@@ -98,6 +98,33 @@ Click the BulkPixel logo in the header to see conversion totals, storage savings
 - App developers preparing image assets and screenshots.
 - Content creators processing batches of thumbnails and photos.
 
+## Development
+
+Use Node.js **26.11.1** (`.node-version`) and Rust **1.94.0** (`rust-toolchain.toml`). Native development and Rust checks require macOS, Xcode Command Line Tools and `brew install dav1d pkgconf`.
+
+```sh
+npm ci
+npm run dev
+```
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the desktop app. |
+| `npm run build` | Build the desktop package locally. |
+| `npm run build:check` | Compile and link the native app without creating installers. |
+| `npm run check:versions` | Check app versions and lockfiles without changing them. |
+| `npm run check:syntax` | Parse tracked JavaScript files without changing them. |
+| `npm run check:static` | Run version and syntax checks. |
+| `npm run test:unit` | Run Node.js tests, excluding browser suites. |
+| `npm run test:rust` | Run Rust tests with the Cargo lockfile enforced. |
+| `npm test` | Run Node.js and Rust tests. |
+| `npm run test:ui:install` | Install the Chrome version required by the locked browser driver. |
+| `npm run test:ui` | Run all browser suites; fail if Chrome is unavailable. |
+| `npm run check:fast` | Run static checks and Node.js tests. |
+| `npm run check` | Run static checks, Node.js tests, Rust tests and browser suites. |
+
+Browser tests run the actual frontend with mocked Tauri APIs and fixture data. They require Chrome; use `npm run test:ui:install` or set `CHROME_PATH` to an executable Chrome/Chromium browser. Linux installations also need Chrome's system libraries. There is no separate browser development mode; `npm run dev` starts Tauri. The quality workflow runs JavaScript and browser checks on Linux and native tests and compilation on macOS, without publishing a release.
+
 ## Changelog
 
 See the [changelog](docs/changelog.md) for release notes and changes.
