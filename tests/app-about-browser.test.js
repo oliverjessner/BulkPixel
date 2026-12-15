@@ -16,7 +16,12 @@ test('one shared About modal uses Tauri metadata, contains focus, inherits theme
     }});
     await page.click('#app-settings-trigger');
     await page.waitForSelector('#settings-view:not([hidden])');
-    await page.click('[data-about-open]');
+    const card = await page.$('#settings-view .oj-app-settings-identity');
+    assert.equal(await card.$eval('h2', node => node.textContent), 'Native App Name');
+    assert.equal(await card.$eval('p', node => node.textContent), '9.8.7');
+    assert.equal(await card.$eval('img', img => img.naturalWidth > 0 && img.getAttribute('src')), '/assets/icons/logo.png');
+    assert.equal(await card.evaluate(node => getComputedStyle(node).getPropertyValue('--oj-accent').trim()), '#22c55e');
+    await page.click('.oj-app-settings button');
     await page.waitForSelector('.oj-about-modal[open] .oj-about-panel');
     const panel = await page.$('.oj-about-modal .oj-about-panel');
     assert.deepEqual(await panel.$$eval('button', nodes => nodes.map(node => node.textContent.trim())), ['Website', 'Source code', 'Close']);
@@ -38,9 +43,9 @@ test('one shared About modal uses Tauri metadata, contains focus, inherits theme
     await fs.mkdir('/tmp/bulkpixel-3.3.0-qa', {recursive:true});
     await page.screenshot({path:'/tmp/bulkpixel-3.3.0-qa/about-light.png'});
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => document.activeElement.matches('[data-about-open]'));
+    await page.waitForFunction(() => document.activeElement.matches('.oj-app-settings button'));
     assert.equal(await page.$eval('#settings-view', node => !node.hidden), true);
-    await page.click('input[name="theme"][value="dark"] + span');
+    await page.click('.oj-app-settings input[value="dark"] + span');
     await page.click('[data-view="convert"]');
     await nativeAbout(page);
     await nativeAbout(page);
@@ -66,6 +71,7 @@ test('one shared About modal uses Tauri metadata, contains focus, inherits theme
     await page.waitForFunction(() => !document.querySelector('.oj-about-modal').open);
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     assert.equal(await page.$('.oj-about-modal'), null, 'host disposal removes the library-owned node');
+    assert.equal(await page.$('.oj-app-settings'), null, 'host disposal also removes the settings view');
 });
 
 test('About retains early native requests and reports native link failures without navigating', {skip:!chromePath}, async t => {
@@ -81,4 +87,31 @@ test('About retains early native requests and reports native link failures witho
     assert.match(await page.$eval('.oj-toast-error', node => node.textContent), /could not be opened/);
     assert.equal(await page.$eval('.oj-about-modal', node => node.open), true);
     assert.match(page.url(), /index\.html/);
+});
+
+test('settings, About and statistics share the Cargo version if Tauri app metadata is unavailable', async t => {
+    const { version } = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'));
+    const { page } = await appBrowser(t, {
+        width: 640,
+        height: 640,
+        initialize: () => {
+            window.__TAURI__.app.getName = window.__TAURI__.app.getVersion = async () => {
+                throw new Error('App metadata unavailable');
+            };
+            localStorage.setItem('bulkpixel-language', 'de');
+        },
+    });
+    await emitAppEvent(page, 'navigate-view', 'settings');
+    await page.waitForSelector('#settings-view:not([hidden]) .oj-app-settings');
+    assert.ok(await page.$eval('#settings-view', view => view.scrollWidth <= view.clientWidth));
+    assert.equal(await page.$eval('.oj-app-settings-identity p', node => node.textContent), version);
+    assert.equal(await page.$eval('.oj-app-settings button', node => node.textContent), 'Über BulkPixel');
+    await page.click('.oj-app-settings button');
+    await page.waitForSelector('.oj-about-modal[open]');
+    assert.equal(await page.$eval('.oj-about-panel-version', node => node.textContent), version);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement.matches('.oj-app-settings button'));
+    await page.click('#statistics-trigger');
+    await page.waitForSelector('#statistics-content:not([hidden])');
+    assert.ok(await page.$eval('#statistics-title', (node, version) => node.textContent.includes(version), version));
 });

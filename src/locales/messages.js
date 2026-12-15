@@ -79,12 +79,6 @@ export default {
         'App-Informationen konnten nicht geladen werden. Bitte versuche es erneut.',
     'About could not be opened. Please try again.':
         'Das Infofenster konnte nicht geöffnet werden. Bitte versuche es erneut.',
-    Version: 'Version',
-    Author: 'Autor',
-    License: 'Lizenz',
-    Website: 'Website',
-    'Source code': 'Quellcode',
-    Close: 'Schließen',
     'Dismiss notification': 'Benachrichtigung schließen',
     'Delete preset "{name}"?': 'Vorlage „{name}“ löschen?',
     'Delete watched folder "{name}"?': 'Überwachung für „{name}“ löschen?',

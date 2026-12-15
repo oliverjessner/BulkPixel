@@ -1,5 +1,7 @@
 # 3.4.0
 
+- Use the shared oj-designsystem Settings view and keep saved language and appearance choices.
+
 # 3.3.0
 
 - Use a compact, borderless oj-designsystem app header with the app name, centered watcher status, accessible active navigation and responsive overflow in narrow windows.

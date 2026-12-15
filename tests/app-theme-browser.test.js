@@ -29,8 +29,8 @@ test('shared theme follows the system, styles all views and restores a saved cho
     for (const scheme of ['light', 'dark']) {
         if (scheme === 'dark') {
             await openSettings(page);
-            await page.click('input[value="dark"] + span');
-            assert.equal(await page.$eval('input[name="theme"]:checked', node => node.value), 'dark');
+            await page.click('.oj-app-settings input[value="dark"] + span');
+            assert.equal(await page.$eval('.oj-app-settings-themes input:checked', node => node.value), 'dark');
         }
         assert.equal(await theme(page), scheme);
         for (const view of ['convert', 'presets', 'magic']) {
@@ -78,7 +78,7 @@ test('shared theme follows the system, styles all views and restores a saved cho
     assert.equal(await page.evaluate(() => window.__INITIAL_THEME__), 'dark', 'saved theme wins before app initialization after a full restart');
     assert.equal(await theme(page), 'dark', 'saved dark choice overrides the light system preference');
     await openSettings(page);
-    await page.focus('input[name="theme"]:checked');
+    await page.focus('.oj-app-settings-themes input:checked');
     await page.keyboard.press('ArrowLeft');
     assert.equal(await theme(page), 'light');
     assert.equal(await page.evaluate(() => localStorage.getItem('bulkpixel-theme')), 'light');
@@ -92,7 +92,7 @@ test('shared theme follows the system, styles all views and restores a saved cho
     await page.waitForFunction(() => document.querySelector('#app-settings-trigger').closest('[data-oj-dropdown-menu]'));
     await openSettings(page);
     assert.equal(await page.$eval('#app-settings-trigger', node => node.getAttribute('aria-current')), 'page');
-    assert.equal(await page.$eval('input[name="theme"]:checked', node => node.value), 'system');
+    assert.equal(await page.$eval('.oj-app-settings-themes input:checked', node => node.value), 'system');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.waitForFunction(() => document.activeElement.matches('.oj-app-header-more [data-oj-dropdown-trigger]'));
 });

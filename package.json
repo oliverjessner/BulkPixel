@@ -81,6 +81,6 @@
         "add": "2.0.9",
         "fetchary": "3.2.1",
         "i18next": "27.2.13",
-        "oj-designsystem": "*"
+        "oj-designsystem": "1.0.3"
     }
 }
