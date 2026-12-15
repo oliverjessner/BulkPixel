@@ -1,5 +1,6 @@
 # 3.4.0
 
+- i18next languages german and english
 - Use the shared oj-designsystem Settings view and keep saved language and appearance choices.
 
 # 3.3.0
