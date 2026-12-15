@@ -9,6 +9,7 @@ pub(crate) enum AppView {
     Presets,
     #[serde(rename = "magic")]
     WatchedFolders,
+    Settings,
 }
 
 #[derive(Default)]
@@ -53,6 +54,7 @@ mod tests {
         assert_eq!(state.take_initial_view(), Some(AppView::WatchedFolders));
         assert_eq!(state.take_initial_view(), None);
         assert!(state.request_view(AppView::Convert));
+        assert!(state.request_view(AppView::Settings));
         assert_eq!(state.take_initial_view(), None);
     }
 }

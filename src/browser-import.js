@@ -1,3 +1,4 @@
+import { localizedMessage, t } from './i18n.js';
 import { parseImageUrls } from './url-import.js';
 
 export function createBrowserImports({ invoke, eventApi, isBusy, importImages, onError, schedule = queueMicrotask }) {
@@ -15,7 +16,7 @@ export function createBrowserImports({ invoke, eventApi, isBusy, importImages, o
         const urls = [...pending];
         pending.clear();
         try { await importImages(urls); }
-        catch { onError('The browser image could not be imported. Send it again to retry.'); }
+        catch { onError(t('The browser image could not be imported. Send it again to retry.')); }
         finally { importing = false; notifyIdle(); }
     }
 
@@ -33,12 +34,12 @@ export function createBrowserImports({ invoke, eventApi, isBusy, importImages, o
                 const { urls, errors } = parseImageUrls((batch.urls ?? []).join('\n'));
                 for (const url of urls) {
                     if (pending.size < 100) pending.add(url);
-                    else if (!pending.has(url)) errors.push('The browser import queue is full. Send additional images after this import finishes.');
+                    else if (!pending.has(url)) errors.push(t('The browser import queue is full. Send additional images after this import finishes.'));
                 }
-                for (const error of [...(batch.errors ?? []), ...errors]) onError(error);
+                for (const error of [...(batch.errors ?? []), ...errors]) onError(localizedMessage(error));
             } while (drainAgain && !stopped);
         } catch {
-            onError('Browser imports are unavailable. Reopen BulkPixel and try again.');
+            onError(t('Browser imports are unavailable. Reopen BulkPixel and try again.'));
         } finally { draining = false; notifyIdle(); }
     }
 
@@ -50,7 +51,7 @@ export function createBrowserImports({ invoke, eventApi, isBusy, importImages, o
                 if (stopped) { unlisten(); return; }
                 started = true;
                 await drain();
-            } catch { onError('Browser imports are unavailable. Reopen BulkPixel and try again.'); }
+            } catch { onError(t('Browser imports are unavailable. Reopen BulkPixel and try again.')); }
         },
         destroy() { stopped = true; pending.clear(); unlisten?.(); },
     };

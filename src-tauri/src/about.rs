@@ -1,4 +1,4 @@
-//! Retain native menu requests until the shared frontend modal can consume them.
+//! Wire the native app menu to the About modal and Settings view.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -17,12 +17,42 @@ impl AboutState {
 }
 
 #[cfg(target_os = "macos")]
+struct AppMenuItems {
+    about: tauri::menu::MenuItem<tauri::Wry>,
+    settings: tauri::menu::MenuItem<tauri::Wry>,
+}
+
+#[tauri::command]
+pub(crate) fn set_menu_labels(
+    app: tauri::AppHandle,
+    views: [String; 4],
+    about: String,
+) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::Manager;
+        let items = app.state::<AppMenuItems>();
+        items.about.set_text(about).map_err(|e| e.to_string())?;
+        items
+            .settings
+            .set_text(format!("{}…", views[3]))
+            .map_err(|e| e.to_string())?;
+        app.run_on_main_thread(move || crate::dock_menu::set_labels(&views))
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, views, about);
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
 pub(crate) fn install(
     app: &tauri::AppHandle,
     menu: &tauri::menu::Menu<tauri::Wry>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     use tauri::{Emitter, Manager};
     const MENU_ID: &str = "bulkpixel.about";
+    const SETTINGS_ID: &str = "bulkpixel.settings";
     let items = menu.items()?;
     let app_menu = items
         .first()
@@ -37,7 +67,17 @@ pub(crate) fn install(
         tauri::menu::MenuItem::with_id(app, MENU_ID, format!("About {name}"), true, None::<&str>)?;
     app_menu.remove_at(0)?;
     app_menu.insert(&item, 0)?;
+    let settings =
+        tauri::menu::MenuItem::with_id(app, SETTINGS_ID, "Settings…", true, Some("Cmd+,"))?;
+    app_menu.insert(&settings, 1)?;
+    app.manage(AppMenuItems {
+        about: item,
+        settings,
+    });
     app.on_menu_event(|app, event| {
+        if event.id().as_ref() == SETTINGS_ID {
+            crate::navigate_to_view(app, crate::AppView::Settings);
+        }
         if event.id().as_ref() == MENU_ID {
             app.state::<AboutState>().request();
             super::focus_main_window(app);

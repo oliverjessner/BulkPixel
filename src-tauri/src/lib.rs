@@ -289,6 +289,7 @@ pub fn run() {
             get_default_output_directory,
             get_app_version,
             take_about_request,
+            about::set_menu_labels,
             open_external_url,
             show_in_finder,
             probe_images_command,

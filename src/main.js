@@ -1,3 +1,4 @@
+import { localizedMessage, t } from './i18n.js';
 import {
     buildDeletePresetConfirmation,
     buildStatisticsTitle,
@@ -8,11 +9,12 @@ import {
     pluralize,
     sanitizeNumberInput,
 } from './formatters.js';
-import { renderApp } from './ui.js';
+import { initPreferences } from './preferences.js';
+import { buildMetadataResults, renderApp } from './ui.js';
 import { createUrlImporter } from './url-import.js';
 import { createBrowserImports } from './browser-import.js';
 import { createAppAbout } from './about.js';
-import { closeDialog, confirmDialog, initAppHeaders, initDialogs, initDropdowns, initTheme, openDialog } from './vendor/oj-designsystem/index.js';
+import { closeDialog, confirmDialog, initAppHeaders, initDialogs, initDropdowns, openDialog } from './vendor/oj-designsystem/index.js';
 
 const { invoke } = window.__TAURI__.core;
 const dialogApi = window.__TAURI__.dialog;
@@ -71,7 +73,7 @@ const state = {
     validationMessage: '',
     status: {
         kind: 'info',
-        text: 'Choose images to begin.',
+        text: t('Choose images to begin.'),
     },
 };
 
@@ -82,8 +84,11 @@ let browserImports;
 
 window.addEventListener('DOMContentLoaded', async () => {
     cacheElements();
-    const cleanupTheme = initTheme(document, { storageKey: 'bulkpixel-theme' });
-    window.addEventListener('pagehide', cleanupTheme, { once: true });
+    initPreferences({ invoke, onLanguageChange() {
+        validateState();
+        renderStatistics();
+        render();
+    } });
     const cleanupDialogs = initDialogs(document);
     window.addEventListener('pagehide', cleanupDialogs, { once: true });
     const about = createAppAbout({ appApi: window.__TAURI__.app, eventApi, invoke });
@@ -133,6 +138,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 function cacheElements() {
     elements.convertView = document.querySelector('#convert-view');
     elements.presetsView = document.querySelector('#presets-view');
+    elements.settingsView = document.querySelector('#settings-view');
     elements.magicView = document.querySelector('#magic-view');
     elements.globalWatcherStatus = document.querySelector('#global-watcher-status');
     elements.globalWatcherStatusLabel = document.querySelector('#global-watcher-status-label');
@@ -231,18 +237,6 @@ function cacheElements() {
 }
 
 function bindEvents() {
-    const settingsTrigger = document.querySelector('#app-settings-trigger');
-    const settingsDialog = document.querySelector('#app-settings-dialog');
-    settingsTrigger.addEventListener('click', event => {
-        event.preventDefault();
-        // The shared overflow menu restores focus before the modal takes ownership.
-        setTimeout(() => openDialog(settingsDialog, {
-            trigger: settingsTrigger.closest('[data-oj-dropdown-menu][hidden]')
-                ? document.querySelector('.oj-app-header-more [data-oj-dropdown-trigger]')
-                : settingsTrigger,
-        }), 0);
-    });
-
     elements.statisticsTrigger.addEventListener('click', () => {
         void openStatistics();
     });
@@ -279,7 +273,7 @@ function bindEvents() {
         syncResizeReference();
         markPresetCustom();
         clearResults();
-        setStatus('info', 'All images were removed.');
+        setStatus('info', t('All images were removed.'));
         render();
     });
 
@@ -444,16 +438,9 @@ function bindEvents() {
         if (!event.target.matches('.metadata-search-input')) {
             return;
         }
-        const cursor = event.target.selectionStart;
+        // Preserve the active input, selection and composition while filtering localized labels.
         state.inspector.query = event.target.value;
-        render();
-        requestAnimationFrame(() => {
-            const search = elements.imageInspectorBody.querySelector('.metadata-search-input');
-            search?.focus();
-            if (search && cursor !== null) {
-                search.setSelectionRange(cursor, cursor);
-            }
-        });
+        elements.imageInspectorBody.querySelector('.metadata-results').replaceWith(buildMetadataResults(state.inspector));
     });
 
     document.addEventListener('keydown', event => {
@@ -581,7 +568,7 @@ function removeImage(imageId) {
         markPresetCustom();
     }
     clearResults();
-    setStatus('info', 'Image removed.');
+    setStatus('info', t('Image removed.'));
 
     if (removedSelectedImage && state.images.length) {
         const nextImage = state.images[Math.min(removedIndex, state.images.length - 1)];
@@ -613,6 +600,7 @@ async function openStatistics() {
 async function hydrateAppVersion() {
     try {
         state.appVersion = await invoke('get_app_version');
+        document.querySelector('#settings-version').textContent = state.appVersion;
     } catch {
         state.appVersion = '';
     }
@@ -622,7 +610,7 @@ function renderStatistics() {
     elements.statisticsTitle.textContent = buildStatisticsTitle(state.appVersion);
     elements.statisticsMessage.hidden = !state.statisticsLoading && !state.statisticsError;
     elements.statisticsMessage.dataset.ojKind = state.statisticsError ? 'error' : 'info';
-    elements.statisticsMessage.textContent = state.statisticsError || 'Loading statistics...';
+    elements.statisticsMessage.textContent = localizedMessage(state.statisticsError) || t('Loading statistics...');
     elements.statisticsContent.hidden =
         state.statisticsLoading || Boolean(state.statisticsError) || !state.statistics;
 
@@ -847,7 +835,7 @@ async function loadMagicDirectories(options = {}) {
 }
 
 function selectAppView(view, { fromDock = false } = {}) {
-    if (!['convert', 'presets', 'magic'].includes(view)) {
+    if (!['convert', 'presets', 'magic', 'settings'].includes(view)) {
         return;
     }
     state.view = view;
@@ -974,7 +962,7 @@ async function pickImages() {
             multiple: true,
             filters: [
                 {
-                    name: 'Images',
+                    name: t('Images'),
                     extensions: ['jpg', 'jpeg', 'png', 'webp', 'avif', 'svg', 'heic', 'heif', 'tif', 'tiff', 'gif', 'jxl', 'jp2', 'ico'],
                 },
             ],
@@ -1008,7 +996,7 @@ async function chooseOutputDirectory() {
         state.outputDirectory = path;
         markPresetCustom();
         clearResults();
-        setStatus('info', 'Output folder updated.');
+        setStatus('info', t('Output folder updated.'));
         render();
     } catch (error) {
         setStatus('error', normaliseError(error, 'Unable to choose an output folder.'));
@@ -1087,7 +1075,7 @@ async function savePresetForm() {
         state.presetForm = buildPresetFormFromPreset(savedPreset);
         state.selectedPresetId = String(savedPreset.id);
         applyPresetToConvert(savedPreset, { showStatus: false });
-        setStatus('success', `Preset "${savedPreset.name}" saved.`);
+        setStatus('success', t('Preset "{name}" saved.', { name: savedPreset.name }));
     } catch (error) {
         setStatus('error', normaliseError(error, 'Unable to save preset.'));
     } finally {
@@ -1103,9 +1091,10 @@ async function deletePresetById(id) {
     }
 
     const confirmed = await confirmDialog({
-        title: 'Delete preset?',
+        title: t('Delete preset?'),
         message: buildDeletePresetConfirmation(preset.name),
-        confirmLabel: 'Delete',
+        confirmLabel: t('Delete'),
+        cancelLabel: t('Cancel'),
         variant: 'danger',
         root: document.body,
     });
@@ -1129,7 +1118,7 @@ async function deletePresetById(id) {
             state.selectedPresetId = 'custom';
         }
 
-        setStatus('success', `Preset "${preset.name}" deleted.`);
+        setStatus('success', t('Preset "{name}" deleted.', { name: preset.name }));
         render();
     } catch (error) {
         setStatus('error', normaliseError(error, 'Unable to delete preset.'));
@@ -1156,8 +1145,9 @@ async function saveMagicDirectoryForm() {
         setMagicActivity(
             'success',
             saved.enabled
-                ? `Watched folder "${saved.name}" saved and watching.`
-                : `Watched folder "${saved.name}" saved as disabled.`,
+                ? 'Watched folder "{name}" saved and watching.'
+                : 'Watched folder "{name}" saved as disabled.',
+            { name: saved.name },
         );
     } catch (error) {
         setMagicActivity('error', normaliseError(error, 'Unable to save the watched folder.'));
@@ -1172,11 +1162,12 @@ async function deleteMagicDirectoryById(id) {
     if (!directory) {
         return;
     }
-    const message = ['Delete watched folder "', directory.name, '"?'].join('');
+    const message = t('Delete watched folder "{name}"?', { name: directory.name });
     const confirmed = await confirmDialog({
-        title: 'Delete watched folder?',
+        title: t('Delete watched folder?'),
         message,
-        confirmLabel: 'Delete',
+        confirmLabel: t('Delete'),
+        cancelLabel: t('Cancel'),
         variant: 'danger',
         root: document.body,
     });
@@ -1190,7 +1181,7 @@ async function deleteMagicDirectoryById(id) {
         if (String(state.magicDirectoryForm.id) === String(id)) {
             state.magicDirectoryForm = buildEmptyMagicDirectoryForm();
         }
-        setMagicActivity('success', `Watched folder "${directory.name}" deleted.`);
+        setMagicActivity('success', 'Watched folder "{name}" deleted.', { name: directory.name });
         render();
     } catch (error) {
         setMagicActivity('error', normaliseError(error, 'Unable to delete the watched folder.'));
@@ -1200,7 +1191,7 @@ async function deleteMagicDirectoryById(id) {
 
 async function addImagePaths(paths, options = {}) {
     if (state.isProcessing || state.isImporting) {
-        setStatus('info', 'Wait for the current import or conversion to finish before adding images.');
+        setStatus('info', t('Wait for the current import or conversion to finish before adding images.'));
         render();
         return;
     }
@@ -1214,7 +1205,7 @@ async function addImagePaths(paths, options = {}) {
             return;
         }
 
-        setStatus('info', 'Those images are already loaded.');
+        setStatus('info', t('Those images are already loaded.'));
         render();
         return;
     }
@@ -1223,8 +1214,8 @@ async function addImagePaths(paths, options = {}) {
     state.status = {
         kind: 'info',
         text: source
-            ? `Importing ${pluralize('image', freshPaths.length)} from ${source}...`
-            : `Importing ${pluralize('image', freshPaths.length)}...`,
+            ? t('Importing {images} from {source}...', { images: pluralize('image', freshPaths.length), source })
+            : t('Importing {images}...', { images: pluralize('image', freshPaths.length) }),
     };
     render();
 
@@ -1290,7 +1281,7 @@ async function handleBulkConvert() {
     state.isProcessing = true;
     state.status = {
         kind: 'info',
-        text: `Converting ${pluralize('image', state.images.length)}...`,
+        text: t('Converting {images}...', { images: pluralize('image', state.images.length) }),
     };
     render();
 
@@ -1310,7 +1301,7 @@ async function handleBulkConvert() {
         } else if (response.summary.successCount > 0) {
             setStatus('warning', buildConversionStatusText(response.summary));
         } else {
-            setStatus('error', 'No images were converted. Review the results for details.');
+            setStatus('error', t('No images were converted. Review the results for details.'));
         }
     } catch (error) {
         setStatus('error', normaliseError(error, 'Bulk conversion failed.'));
@@ -1356,7 +1347,7 @@ function applyDefaultPresetToConvert() {
     state.selectedPresetId = 'default';
     clearResults();
     validateState();
-    setStatus('info', 'Default preset applied.');
+    setStatus('info', t('Default preset applied.'));
     render();
 }
 
@@ -1372,7 +1363,7 @@ function applyPresetToConvert(preset, options = {}) {
     validateState();
 
     if (options.showStatus !== false) {
-        setStatus('info', `Preset "${preset.name}" applied.`);
+        setStatus('info', t('Preset "{name}" applied.', { name: preset.name }));
     }
 
     render();
@@ -1417,7 +1408,7 @@ function handlePresetAction(action, presetId) {
 
     if (action === 'duplicate') {
         state.presetForm = buildDuplicatePresetForm(preset);
-        setStatus('info', `Preset "${preset.name}" duplicated. Save it to keep the copy.`);
+        setStatus('info', t('Preset "{name}" duplicated. Save it to keep the copy.', { name: preset.name }));
         render();
         return;
     }
@@ -1531,7 +1522,7 @@ function validateMagicDirectoryForm() {
         for (const preset of selectedPresets) {
             const component = preset.filenameComponent?.trim();
             if (!component) {
-                return `Preset collision risk: "${preset.name}" has no prefix or postfix.`;
+                return t('Preset collision risk: "{name}" has no prefix or postfix.', { name: preset.name });
             }
             const marker = `${preset.filenameMode}:${component}`;
             if (markers.has(marker)) {
@@ -1587,7 +1578,7 @@ function buildDuplicatePresetForm(preset) {
 }
 
 function buildDuplicatePresetName(name) {
-    const baseName = `${name} Copy`;
+    const baseName = t('{name} Copy', { name });
     const existingNames = new Set(state.presets.map(preset => preset.name.toLowerCase()));
 
     if (!existingNames.has(baseName.toLowerCase())) {
@@ -1625,19 +1616,19 @@ function validatePresetForm() {
     const form = state.presetForm;
 
     if (form.name.trim().length <= 3) {
-        return 'Preset name must be longer than 3 characters.';
+        return t('Preset name must be longer than 3 characters.');
     }
 
     if (form.resizeMode === 'width' && !isValidPresetDimension(form.width)) {
-        return `Preset width must be between 1 and ${MAX_RESIZE_DIMENSION}.`;
+        return t('Preset width must be between 1 and {max}.', { max: MAX_RESIZE_DIMENSION });
     }
 
     if (form.resizeMode === 'height' && !isValidPresetDimension(form.height)) {
-        return `Preset height must be between 1 and ${MAX_RESIZE_DIMENSION}.`;
+        return t('Preset height must be between 1 and {max}.', { max: MAX_RESIZE_DIMENSION });
     }
 
     if (!form.outputDirectory.trim()) {
-        return 'Choose an output folder for this preset.';
+        return t('Choose an output folder for this preset.');
     }
 
     return '';
@@ -1698,9 +1689,9 @@ function validateState() {
     let message = '';
 
     if (state.resizeMode === 'width' && !isValidResizeDimension(state.width)) {
-        message = `Width must be between 1 and ${MAX_RESIZE_DIMENSION}.`;
+        message = t('Width must be between 1 and {max}.', { max: MAX_RESIZE_DIMENSION });
     } else if (state.resizeMode === 'height' && !isValidResizeDimension(state.height)) {
-        message = `Height must be between 1 and ${MAX_RESIZE_DIMENSION}.`;
+        message = t('Height must be between 1 and {max}.', { max: MAX_RESIZE_DIMENSION });
     }
 
     state.validationMessage = message;
@@ -1718,7 +1709,7 @@ function clearResults() {
     state.images = state.images.map(image => ({ ...image, result: null }));
     state.status = {
         kind: 'info',
-        text: state.images.length ? 'Ready to convert.' : 'Choose images to begin.',
+        text: state.images.length ? t('Ready to convert.') : t('Choose images to begin.'),
     };
 }
 
@@ -1830,26 +1821,23 @@ function normalizePathPayload(payload) {
 
 function buildImportStatus(loadedCount, rejectedCount, source) {
     const loadedText = source
-        ? `${pluralize('image', loadedCount)} imported from ${source}`
-        : `${pluralize('image', loadedCount)} added`;
+        ? t('{images} imported from {source}', { images: pluralize('image', loadedCount), source })
+        : t('{images} added', { images: pluralize('image', loadedCount) });
 
     if (!rejectedCount) {
         return `${loadedText}.`;
     }
 
-    const skippedText =
-        rejectedCount === 1
-            ? '1 file was skipped because it is not a supported image'
-            : `${rejectedCount} files were skipped because they are not supported images`;
+    const skippedText = t('skipped', { count: rejectedCount });
 
     return loadedCount ? `${loadedText}. ${skippedText}.` : `${skippedText}.`;
 }
 
 function buildConversionStatusText(summary) {
-    const parts = [`${pluralize('image', summary.successCount)} converted successfully.`];
+    const parts = [t('{images} converted successfully.', { images: pluralize('image', summary.successCount) })];
 
     if (summary.failureCount > 0) {
-        parts.push(`${pluralize('image', summary.failureCount)} failed.`);
+        parts.push(t('{images} failed.', { images: pluralize('image', summary.failureCount) }));
     }
 
     parts.push(buildTotalSizeChangeText(summary));
@@ -1860,11 +1848,8 @@ function buildTotalSizeChangeText(summary) {
     const deltaBytes = Number(summary.totalDeltaBytes ?? 0);
     const percentChange = Number(summary.totalPercentChange ?? 0);
 
-    if (deltaBytes >= 0) {
-        return `Total saved: ${formatBytes(deltaBytes)} (${formatPercent(percentChange)}).`;
-    }
-
-    return `Total larger: ${formatBytes(Math.abs(deltaBytes))} (${formatPercent(percentChange)}).`;
+    const key = deltaBytes >= 0 ? 'Total saved: {size} ({percent}).' : 'Total larger: {size} ({percent}).';
+    return t(key, { size: formatBytes(Math.abs(deltaBytes)), percent: formatPercent(percentChange) });
 }
 
 function createImageId() {
@@ -1891,8 +1876,8 @@ function setStatus(kind, text) {
     state.status = { kind, text };
 }
 
-function setMagicActivity(kind, text) {
-    state.magicActivity = { kind, text };
+function setMagicActivity(kind, text, values) {
+    state.magicActivity = { kind, text, values };
 }
 
 function render() {

@@ -1,3 +1,4 @@
+import { getLanguage, localizedMessage, metadataLabel, t } from './i18n.js';
 import {
     buildPrivacySummary,
     buildResultTone,
@@ -7,6 +8,7 @@ import {
     formatBytes,
     formatDimensions,
     formatMegapixels,
+    formatPercent,
     pluralize,
 } from './formatters.js';
 import { initDropdowns } from './vendor/oj-designsystem/index.js';
@@ -46,6 +48,10 @@ function renderGlobalWatcherStatus(state, elements) {
     elements.globalWatcherStatusLabel.textContent = watcherStatus.label;
 }
 
+function activityText(activity) {
+    return activity.values ? t(activity.text, activity.values) : localizedMessage(activity.text);
+}
+
 export function buildGlobalWatcherStatus(state) {
     const directories = state.magicDirectories ?? [];
     const activeCount = directories.filter(directory => directory.enabled).length;
@@ -54,8 +60,8 @@ export function buildGlobalWatcherStatus(state) {
     if (activity.kind === 'error') {
         return {
             kind: 'error',
-            label: 'Watched folder error',
-            detail: activity.text || 'Watched folder error.',
+            label: t('Watched folder error'),
+            detail: activityText(activity) || t('Watched folder error.'),
             activeCount,
         };
     }
@@ -63,8 +69,8 @@ export function buildGlobalWatcherStatus(state) {
     if (state.magicDirectoryChangeDetected) {
         return {
             kind: 'processing',
-            label: activeCount ? `Processing · ${pluralize('folder', activeCount)}` : 'Processing',
-            detail: activity.text || 'Processing files from watched folders.',
+            label: activeCount ? t('Processing · {folders}', { folders: pluralize('folder', activeCount) }) : t('Processing'),
+            detail: activityText(activity) || t('Processing files from watched folders.'),
             activeCount,
         };
     }
@@ -72,8 +78,8 @@ export function buildGlobalWatcherStatus(state) {
     if (activeCount > 0) {
         return {
             kind: 'watching',
-            label: `Watching ${pluralize('folder', activeCount)}`,
-            detail: 'Watched folders are active while BulkPixel is open.',
+            label: t('Watching {folders}', { folders: pluralize('folder', activeCount) }),
+            detail: t('Watched folders are active while BulkPixel is open.'),
             activeCount,
         };
     }
@@ -81,16 +87,16 @@ export function buildGlobalWatcherStatus(state) {
     if (directories.length > 0) {
         return {
             kind: 'idle',
-            label: 'No active folders',
-            detail: 'All configured watched folders are disabled.',
+            label: t('No active folders'),
+            detail: t('All configured watched folders are disabled.'),
             activeCount,
         };
     }
 
     return {
         kind: 'idle',
-        label: 'No watched folders',
-        detail: 'No watched folders are configured.',
+        label: t('No watched folders'),
+        detail: t('No watched folders are configured.'),
         activeCount,
     };
 }
@@ -109,7 +115,7 @@ function renderControls(state, elements) {
     elements.dropzone.setAttribute('aria-disabled', String(elements.dropzone.disabled));
     elements.chooseImagesButton.disabled = elements.dropzone.disabled;
     for (const button of elements.urlImportButtons) button.disabled = elements.dropzone.disabled;
-    elements.dropzoneTitle.textContent = state.dragActive ? 'Drop images to add them' : 'Drop images here';
+    elements.dropzoneTitle.textContent = state.dragActive ? t('Drop images to add them') : t('Drop images here');
 
     for (const option of elements.formatOptions) {
         const isActive = option.dataset.format === state.format;
@@ -133,15 +139,15 @@ function renderControls(state, elements) {
 
     elements.qualitySlider.value = String(state.quality);
     elements.qualitySlider.disabled = state.isProcessing || state.format === 'png';
-    elements.qualityValue.textContent = state.format === 'png' ? 'Lossless' : String(state.quality);
+    elements.qualityValue.textContent = state.format === 'png' ? t('Lossless') : String(state.quality);
     elements.qualityHelper.textContent =
         state.format === 'png'
-            ? 'PNG uses lossless compression and preserves 16-bit source channels. Quality disabled.'
-            : 'JPEG, WEBP and AVIF respect this setting. PNG uses lossless compression.';
+            ? t('PNG uses lossless compression and preserves 16-bit source channels. Quality disabled.')
+            : t('JPEG, WEBP and AVIF respect this setting. PNG uses lossless compression.');
 
     elements.prefixInput.value = state.filenameComponent;
     elements.prefixInput.disabled = state.isProcessing;
-    elements.prefixInput.placeholder = state.filenameMode === 'prefix' ? 'Enter prefix' : 'Enter postfix';
+    elements.prefixInput.placeholder = state.filenameMode === 'prefix' ? t('Enter prefix') : t('Enter postfix');
 
     if (elements.filenameToggle) {
         const toggleButtons = elements.filenameToggle.querySelectorAll('.toggle-button');
@@ -152,7 +158,7 @@ function renderControls(state, elements) {
         }
     }
 
-    elements.outputPath.textContent = state.outputDirectory || 'Loading your default Downloads folder...';
+    elements.outputPath.textContent = state.outputDirectory || t('Loading your default Downloads folder...');
     elements.outputPath.title = state.outputDirectory;
     elements.chooseFolderButton.disabled = state.isProcessing;
     elements.showOutputFolderButton.disabled = !state.outputDirectory;
@@ -164,6 +170,7 @@ function renderControls(state, elements) {
 function renderView(state, elements) {
     const isConvertView = state.view === 'convert';
 
+    elements.settingsView.hidden = state.view !== 'settings';
     elements.convertView.hidden = !isConvertView;
     elements.presetsView.hidden = state.view !== 'presets';
     elements.magicView.hidden = state.view !== 'magic';
@@ -180,10 +187,10 @@ function renderMagicDirectoryForm(state, elements) {
     const form = state.magicDirectoryForm;
     const isSaving = state.isMagicDirectorySaving;
 
-    elements.magicFormTitle.textContent = form.id ? 'Edit Watched Folder' : 'Add Watched Folder';
+    elements.magicFormTitle.textContent = form.id ? t('Edit Watched Folder') : t('Add Watched Folder');
     elements.magicNameInput.value = form.name;
     elements.magicNameInput.disabled = isSaving;
-    elements.magicDirectoryPath.textContent = form.path || 'Choose a directory to watch...';
+    elements.magicDirectoryPath.textContent = form.path || t('Choose a directory to watch...');
     elements.magicDirectoryPath.title = form.path;
     elements.magicChooseDirectoryButton.disabled = isSaving;
     elements.magicResetButton.disabled = isSaving;
@@ -196,7 +203,7 @@ function renderMagicDirectoryForm(state, elements) {
 
     if (!state.presets.length) {
         elements.magicPresetOptions.replaceChildren(
-            buildPresetEmptyState('Create a preset before adding a watched folder.'),
+            buildPresetEmptyState(t('Create a preset before adding a watched folder.')),
         );
     } else {
         elements.magicPresetOptions.replaceChildren(
@@ -212,23 +219,23 @@ function renderMagicDirectoryForm(state, elements) {
     elements.magicOverwriteButton.disabled = isSaving;
     elements.magicSaveButton.disabled = isSaving || !state.presets.length;
     elements.magicSaveButton.textContent = isSaving
-        ? 'Saving Watched Folder...'
+        ? t('Saving Watched Folder...')
         : form.id
-          ? 'Update Watched Folder'
-          : 'Save Watched Folder';
+          ? t('Update Watched Folder')
+          : t('Save Watched Folder');
 }
 
 function renderMagicDirectoryList(state, elements) {
     elements.magicCount.textContent = String(state.magicDirectories.length);
-    elements.magicActivity.textContent = state.magicActivity.text;
+    elements.magicActivity.textContent = activityText(state.magicActivity);
     elements.magicActivity.dataset.ojKind = state.magicActivity.kind;
 
     if (state.magicDirectoriesLoading) {
-        elements.magicList.replaceChildren(buildPresetEmptyState('Loading watched folders...'));
+        elements.magicList.replaceChildren(buildPresetEmptyState(t('Loading watched folders...')));
         return;
     }
     if (!state.magicDirectories.length) {
-        elements.magicList.replaceChildren(buildPresetEmptyState('No watched folders saved yet.'));
+        elements.magicList.replaceChildren(buildPresetEmptyState(t('No watched folders saved yet.')));
         return;
     }
     elements.magicList.replaceChildren(
@@ -239,13 +246,14 @@ function renderMagicDirectoryList(state, elements) {
 function renderPresetPicker(state, elements) {
     const selectedValue = buildPresetSelectValue(state);
     const isDisabled = state.isProcessing || state.presetsLoading;
-    if (presetPickerSnapshots.get(elements.presetSelectMenu) !== state.presets) {
+    const previous = presetPickerSnapshots.get(elements.presetSelectMenu);
+    if (previous?.presets !== state.presets || previous.language !== getLanguage()) {
         elements.presetSelectMenu.replaceChildren(
-            buildPresetPickerItem('custom', 'Custom'),
-            buildPresetPickerItem('default', 'Default'),
+            buildPresetPickerItem('custom', t('Custom')),
+            buildPresetPickerItem('default', t('Default')),
             ...state.presets.map(preset => buildPresetPickerItem(String(preset.id), preset.name)),
         );
-        presetPickerSnapshots.set(elements.presetSelectMenu, state.presets);
+        presetPickerSnapshots.set(elements.presetSelectMenu, { presets: state.presets, language: getLanguage() });
     }
 
     for (const item of elements.presetSelectMenu.children) {
@@ -263,7 +271,7 @@ function renderPresetForm(state, elements) {
     const form = state.presetForm;
     const isSaving = state.isPresetSaving;
 
-    elements.presetFormTitle.textContent = form.id ? 'Edit Preset' : 'Create Preset';
+    elements.presetFormTitle.textContent = form.id ? t('Edit Preset') : t('Create Preset');
     elements.presetNameInput.value = form.name;
     elements.presetNameInput.disabled = isSaving;
 
@@ -283,12 +291,12 @@ function renderPresetForm(state, elements) {
     elements.presetHeightInput.value = form.height;
     elements.presetWidthInput.disabled = isSaving || form.resizeMode !== 'width';
     elements.presetHeightInput.disabled = isSaving || form.resizeMode !== 'height';
-    elements.presetWidthInput.placeholder = form.resizeMode === 'width' ? 'Width' : 'Auto';
-    elements.presetHeightInput.placeholder = form.resizeMode === 'height' ? 'Height' : 'Auto';
+    elements.presetWidthInput.placeholder = form.resizeMode === 'width' ? t('Width') : t('Auto');
+    elements.presetHeightInput.placeholder = form.resizeMode === 'height' ? t('Height') : t('Auto');
 
     elements.presetQualitySlider.value = String(form.quality);
     elements.presetQualitySlider.disabled = isSaving || form.format === 'png';
-    elements.presetQualityValue.textContent = form.format === 'png' ? 'Lossless' : String(form.quality);
+    elements.presetQualityValue.textContent = form.format === 'png' ? t('Lossless') : String(form.quality);
 
     for (const button of elements.presetFilenameModeOptions) {
         const isActive = button.dataset.mode === form.filenameMode;
@@ -298,19 +306,19 @@ function renderPresetForm(state, elements) {
 
     elements.presetFilenameInput.value = form.filenameComponent;
     elements.presetFilenameInput.disabled = isSaving;
-    elements.presetFilenameInput.placeholder = form.filenameMode === 'prefix' ? 'Enter prefix' : 'Enter postfix';
-    elements.presetOutputPath.textContent = form.outputDirectory || 'Choose an output folder...';
+    elements.presetFilenameInput.placeholder = form.filenameMode === 'prefix' ? t('Enter prefix') : t('Enter postfix');
+    elements.presetOutputPath.textContent = form.outputDirectory || t('Choose an output folder...');
     elements.presetOutputPath.title = form.outputDirectory;
     elements.presetChooseFolderButton.disabled = isSaving;
     elements.presetResetButton.disabled = isSaving;
     elements.presetSaveButton.disabled = isSaving;
-    elements.presetSaveButton.textContent = isSaving ? 'Saving Preset...' : form.id ? 'Update Preset' : 'Save Preset';
+    elements.presetSaveButton.textContent = isSaving ? t('Saving Preset...') : form.id ? t('Update Preset') : t('Save Preset');
 }
 
 function renderPresetList(state, elements) {
     elements.presetCount.textContent = String(state.presets.length);
     const previous = presetListSnapshots.get(elements.presetList);
-    if (previous?.presets === state.presets && previous.loading === state.presetsLoading) {
+    if (previous?.presets === state.presets && previous.loading === state.presetsLoading && previous.language === getLanguage()) {
         return;
     }
     presetDropdownCleanups.get(elements.presetList)?.();
@@ -318,15 +326,16 @@ function renderPresetList(state, elements) {
     presetListSnapshots.set(elements.presetList, {
         presets: state.presets,
         loading: state.presetsLoading,
+        language: getLanguage(),
     });
 
     if (state.presetsLoading) {
-        elements.presetList.replaceChildren(buildPresetEmptyState('Loading presets...'));
+        elements.presetList.replaceChildren(buildPresetEmptyState(t('Loading presets...')));
         return;
     }
 
     if (!state.presets.length) {
-        elements.presetList.replaceChildren(buildPresetEmptyState('No presets saved yet.'));
+        elements.presetList.replaceChildren(buildPresetEmptyState(t('No presets saved yet.')));
         return;
     }
 
@@ -361,10 +370,10 @@ export function buildConversionActionBar(state) {
     const imageCount = state.images.length;
     const hasImages = imageCount > 0;
     const convertLabel = state.isProcessing
-        ? 'Converting...'
+        ? t('Converting...')
         : hasImages
-          ? `Convert ${pluralize('Image', imageCount)}`
-          : 'Convert';
+          ? t('Convert {images}', { images: pluralize('Image', imageCount) })
+          : t('Convert');
     const base = {
         tone: 'info',
         primary: '',
@@ -381,8 +390,8 @@ export function buildConversionActionBar(state) {
     if (state.isProcessing) {
         return {
             ...base,
-            primary: `Converting ${pluralize('image', imageCount)}...`,
-            secondary: 'Please keep BulkPixel open.',
+            primary: t('Converting {images}...', { images: pluralize('image', imageCount) }),
+            secondary: t('Please keep BulkPixel open.'),
             showSpinner: true,
         };
     }
@@ -390,8 +399,8 @@ export function buildConversionActionBar(state) {
     if (state.isImporting) {
         return {
             ...base,
-            primary: state.status.text,
-            secondary: 'Please wait while BulkPixel checks the files.',
+            primary: localizedMessage(state.status.text),
+            secondary: t('Please wait while BulkPixel checks the files.'),
             showSpinner: true,
         };
     }
@@ -414,8 +423,8 @@ export function buildConversionActionBar(state) {
         return {
             ...base,
             tone: 'error',
-            primary: state.status.text,
-            secondary: hasImages ? 'Review the current settings or image results.' : '',
+            primary: localizedMessage(state.status.text),
+            secondary: hasImages ? t('Review the current settings or image results.') : '',
             symbol: '×',
         };
     }
@@ -429,7 +438,7 @@ export function buildConversionActionBar(state) {
         return {
             ...base,
             primary: buildConversionJobSummary(state),
-            secondary: totalInputSize === null ? '' : `${formatBytes(totalInputSize)} input`,
+            secondary: totalInputSize === null ? '' : t('{size} input', { size: formatBytes(totalInputSize) }),
             showClear: true,
         };
     }
@@ -438,15 +447,15 @@ export function buildConversionActionBar(state) {
         return {
             ...base,
             tone: 'warning',
-            primary: state.status.text,
+            primary: localizedMessage(state.status.text),
             symbol: '!',
         };
     }
 
     return {
         ...base,
-        primary: 'No images selected',
-        secondary: 'Add images to begin.',
+        primary: t('No images selected'),
+        secondary: t('Add images to begin.'),
     };
 }
 
@@ -460,8 +469,8 @@ function buildConversionResultActionBar(state, base) {
         return {
             ...base,
             tone: 'error',
-            primary: 'No images were converted.',
-            secondary: 'Review the errors in the image list.',
+            primary: t('No images were converted.'),
+            secondary: t('Review the errors in the image list.'),
             symbol: '×',
         };
     }
@@ -476,7 +485,7 @@ function buildConversionResultActionBar(state, base) {
         return {
             ...base,
             tone: 'warning',
-            primary: `${successCount} of ${totalCount} images converted · ${failureCount} failed`,
+            primary: t('{success} of {total} images converted · {failed} failed', { success: successCount, total: totalCount, failed: failureCount }),
             secondary: sizeComparison ? `${sizeComparison} · ${sizeChange}` : sizeChange,
             symbol: '!',
             showFinder: true,
@@ -486,7 +495,7 @@ function buildConversionResultActionBar(state, base) {
     return {
         ...base,
         tone: 'success',
-        primary: `${pluralize('image', successCount)} converted · ${sizeChange}`,
+        primary: t('{images} converted · {change}', { images: pluralize('image', successCount), change: sizeChange }),
         secondary: sizeComparison,
         symbol: '✓',
         showFinder: true,
@@ -509,7 +518,7 @@ export function buildInputFormatSummary(images) {
     );
 
     if (formats.size !== 1) {
-        return 'Mixed';
+        return t('Mixed');
     }
 
     return formats.values().next().value;
@@ -531,19 +540,19 @@ export function getTotalInputSize(images) {
 export function buildImageLibraryMeta(images) {
     const count = pluralize('Image', images.length);
     const totalSize = getTotalInputSize(images);
-    return totalSize === null ? count : `${count} · ${formatBytes(totalSize)} total`;
+    return totalSize === null ? count : t('{images} · {size} total', { images: count, size: formatBytes(totalSize) });
 }
 
 export function buildResizeSummary(state) {
     if (state.resizeMode === 'width') {
-        return `Width ${state.width} px`;
+        return t('Width {value} px', { value: state.width });
     }
 
     if (state.resizeMode === 'height') {
-        return `Height ${state.height} px`;
+        return t('Height {value} px', { value: state.height });
     }
 
-    return 'Original size';
+    return t('Original size');
 }
 
 function normalizeFormatLabel(value) {
@@ -633,7 +642,7 @@ function buildPresetCard(preset) {
 
     const actions = document.createElement('div');
     actions.className = 'oj-inline preset-card-actions';
-    actions.append(buildPresetActionButton('apply', preset.id, 'Use', 'preset-use-button'));
+    actions.append(buildPresetActionButton('apply', preset.id, t('Use'), 'preset-use-button'));
 
     const menuWrap = document.createElement('div');
     menuWrap.className = 'oj-dropdown';
@@ -643,7 +652,7 @@ function buildPresetCard(preset) {
     const menuTrigger = document.createElement('button');
     menuTrigger.className = 'oj-icon-button preset-menu-trigger';
     menuTrigger.type = 'button';
-    menuTrigger.setAttribute('aria-label', `More actions for ${preset.name}`);
+    menuTrigger.setAttribute('aria-label', t('More actions for {name}', { name: preset.name }));
     menuTrigger.setAttribute('aria-haspopup', 'menu');
     menuTrigger.setAttribute('aria-expanded', 'false');
     menuTrigger.setAttribute('aria-controls', menuId);
@@ -655,12 +664,12 @@ function buildPresetCard(preset) {
     menu.className = 'oj-menu';
     menu.dataset.ojDropdownMenu = '';
     menu.setAttribute('role', 'menu');
-    menu.setAttribute('aria-label', `Actions for ${preset.name}`);
+    menu.setAttribute('aria-label', t('Actions for {name}', { name: preset.name }));
     menu.hidden = true;
     menu.append(
-        buildPresetMenuItem('edit', preset.id, 'Edit'),
-        buildPresetMenuItem('duplicate', preset.id, 'Duplicate'),
-        buildPresetMenuItem('delete', preset.id, 'Delete', true),
+        buildPresetMenuItem('edit', preset.id, t('Edit')),
+        buildPresetMenuItem('duplicate', preset.id, t('Duplicate')),
+        buildPresetMenuItem('delete', preset.id, t('Delete'), true),
     );
 
     menuWrap.append(menuTrigger, menu);
@@ -730,7 +739,7 @@ function buildMagicDirectoryCard(directory, presets) {
     card.setAttribute('aria-labelledby', title.id);
     const status = document.createElement('span');
     status.className = `oj-badge magic-directory-status${directory.enabled ? ' oj-badge-success' : ''}`;
-    status.textContent = directory.enabled ? 'Watching' : 'Disabled';
+    status.textContent = directory.enabled ? t('Watching') : t('Disabled');
     header.append(title, status);
 
     const path = document.createElement('span');
@@ -741,17 +750,17 @@ function buildMagicDirectoryCard(directory, presets) {
     const metadata = document.createElement('dl');
     metadata.className = 'oj-definition-list magic-directory-metadata';
     const formatsLabel = document.createElement('dt');
-    formatsLabel.textContent = 'Formats';
+    formatsLabel.textContent = t('Formats');
     const formats = document.createElement('dd');
     formats.textContent = directory.formats.map(format => format.toUpperCase()).join(', ');
 
     const overwriteLabel = document.createElement('dt');
-    overwriteLabel.textContent = 'Overwrite';
+    overwriteLabel.textContent = t('Overwrite');
     const overwrite = document.createElement('dd');
-    overwrite.textContent = directory.overwrite ? 'Enabled' : 'Disabled';
+    overwrite.textContent = directory.overwrite ? t('Enabled') : t('Disabled');
 
     const presetsLabel = document.createElement('dt');
-    presetsLabel.textContent = 'Presets';
+    presetsLabel.textContent = t('Presets');
     const presetsValue = document.createElement('dd');
     const selectedPresetNames = directory.presetIds
         .map(id => presets.find(preset => preset.id === id)?.name)
@@ -766,15 +775,15 @@ function buildMagicDirectoryCard(directory, presets) {
         }
         presetsValue.append(presetList);
     } else {
-        presetsValue.textContent = 'No presets selected';
+        presetsValue.textContent = t('No presets selected');
     }
     metadata.append(formatsLabel, formats, overwriteLabel, overwrite, presetsLabel, presetsValue);
 
     const actions = document.createElement('footer');
     actions.className = 'oj-cluster magic-directory-actions';
     actions.append(
-        buildMagicActionButton('edit', directory.id, 'Edit', directory.name),
-        buildMagicActionButton('delete', directory.id, 'Delete', directory.name),
+        buildMagicActionButton('edit', directory.id, t('Edit'), directory.name),
+        buildMagicActionButton('delete', directory.id, t('Delete'), directory.name),
     );
     card.append(header, path, metadata, actions);
     return card;
@@ -819,13 +828,13 @@ function buildPreviewCard(image, selected = false) {
 
     const previewImage = document.createElement('img');
     previewImage.src = image.previewDataUrl;
-    previewImage.alt = `${image.name} preview`;
+    previewImage.alt = t('{name} preview', { name: image.name });
 
     const removeButton = document.createElement('button');
     removeButton.className = 'oj-icon-button thumb-remove-button remove-image-button';
     removeButton.type = 'button';
     removeButton.dataset.imageId = image.id;
-    removeButton.setAttribute('aria-label', `Remove ${image.name}`);
+    removeButton.setAttribute('aria-label', t('Remove {name}', { name: image.name }));
 
     removeButton.append(buildIcon('xmark'));
 
@@ -854,7 +863,7 @@ function buildPreviewCard(image, selected = false) {
     infoButton.className = 'oj-icon-button image-info-button';
     infoButton.type = 'button';
     infoButton.dataset.imageId = image.id;
-    infoButton.setAttribute('aria-label', `Show image information for ${image.name}`);
+    infoButton.setAttribute('aria-label', t('Show image information for {name}', { name: image.name }));
     infoButton.append(buildIcon('circle-info'));
 
     titleRow.append(titleContent, infoButton);
@@ -877,7 +886,7 @@ function renderImageInspector(state, elements) {
     elements.imageInspector.hidden = !isOpen;
     elements.imageInspectorScrim.hidden = !isOpen;
     elements.imageInspector.setAttribute('aria-busy', inspector.loading ? 'true' : 'false');
-    elements.imageInspectorTitle.textContent = inspector.view === 'all' ? 'All Metadata' : 'Image Info';
+    elements.imageInspectorTitle.textContent = inspector.view === 'all' ? t('All Metadata') : t('Image Info');
 
     if (!isOpen) {
         elements.imageInspectorBody.replaceChildren();
@@ -898,7 +907,7 @@ function buildInspectorSummary(image, inspector, images) {
     hero.className = 'image-inspector-hero';
     const thumbnail = document.createElement('img');
     thumbnail.src = image.previewDataUrl;
-    thumbnail.alt = `${image.name} preview`;
+    thumbnail.alt = t('{name} preview', { name: image.name });
     const filename = document.createElement('h3');
     filename.className = 'oj-heading-4';
     filename.title = image.name;
@@ -918,37 +927,37 @@ function buildInspectorSummary(image, inspector, images) {
 
     const metadata = inspector.data;
     const generalRows = [
-        ['Format', metadata?.general?.format || image.fileType],
-        metadata?.general?.mimeType && ['MIME Type', metadata.general.mimeType],
-        ['Dimensions', formatDimensions(image.width, image.height)],
-        ['Megapixels', formatMegapixels(image.width, image.height)],
-        ['Aspect ratio', formatAspectRatio(image.width, image.height)],
-        ['File size', formatBytes(image.fileSize)],
-        metadata?.general?.bitDepth && ['Bit depth', `${metadata.general.bitDepth} bit`],
-        metadata?.general?.channels && ['Channels', String(metadata.general.channels)],
+        [t('Format'), metadata?.general?.format || image.fileType],
+        metadata?.general?.mimeType && [t('MIME Type'), metadata.general.mimeType],
+        [t('Dimensions'), formatDimensions(image.width, image.height)],
+        [t('Megapixels'), formatMegapixels(image.width, image.height)],
+        [t('Aspect ratio'), formatAspectRatio(image.width, image.height)],
+        [t('File size'), formatBytes(image.fileSize)],
+        metadata?.general?.bitDepth && [t('Bit depth'), `${metadata.general.bitDepth} bit`],
+        metadata?.general?.channels && [t('Channels'), String(metadata.general.channels)],
         metadata?.general?.animated !== null
             && metadata?.general?.animated !== undefined
-            && ['Animation', metadata.general.animated ? 'Yes' : 'No'],
-        metadata?.general?.frameCount && ['Frames', String(metadata.general.frameCount)],
+            && [t('Animation'), metadata.general.animated ? t('Yes') : t('No')],
+        metadata?.general?.frameCount && [t('Frames'), String(metadata.general.frameCount)],
     ].filter(Boolean);
-    container.append(buildInspectorSection('General', generalRows));
+    container.append(buildInspectorSection(t('General'), generalRows));
 
     if (metadata) {
         const colorRows = [
-            metadata.color.colorModel && ['Color space', metadata.color.colorModel],
+            metadata.color.colorModel && [t('Color space'), metadata.color.colorModel],
             [
-                'ICC Profile',
+                t('ICC Profile'),
                 metadata.color.iccProfileChecked
                     ? metadata.color.iccProfileEmbedded
-                        ? metadata.color.iccProfileName || 'Embedded profile'
-                        : 'None embedded'
-                    : 'Not detected',
+                        ? metadata.color.iccProfileName || t('Embedded profile')
+                        : t('None embedded')
+                    : t('Not detected'),
             ],
             metadata.color.alpha !== null
                 && metadata.color.alpha !== undefined
-                && ['Alpha', metadata.color.alpha ? 'Yes' : 'No'],
+                && [t('Alpha'), metadata.color.alpha ? t('Yes') : t('No')],
         ].filter(Boolean);
-        container.append(buildInspectorSection('Color', colorRows));
+        container.append(buildInspectorSection(t('Color'), colorRows));
         container.append(buildMetadataSummarySection(metadata));
         container.append(buildPrivacySection(metadata.privacy));
         container.append(buildContentCredentialsSection(metadata.contentCredentials));
@@ -957,22 +966,22 @@ function buildInspectorSummary(image, inspector, images) {
     if (inspector.loading) {
         const loading = document.createElement('p');
         loading.className = 'oj-inline-message image-inspector-message';
-        loading.textContent = 'Loading metadata...';
+        loading.textContent = t('Loading metadata...');
         container.append(loading);
     }
     if (inspector.error) {
         const error = document.createElement('p');
         error.className = 'oj-inline-message image-inspector-message';
         error.dataset.ojKind = 'error';
-        error.textContent = 'Metadata could not be read.';
-        error.title = inspector.error;
+        error.textContent = t('Metadata could not be read.');
+        error.title = localizedMessage(inspector.error);
         container.append(error);
     }
     for (const warningText of metadata?.warnings ?? []) {
         const warning = document.createElement('p');
         warning.className = 'oj-inline-message image-inspector-message';
         warning.dataset.ojKind = 'warning';
-        warning.textContent = warningText;
+        warning.textContent = localizedMessage(warningText);
         container.append(warning);
     }
 
@@ -981,7 +990,7 @@ function buildInspectorSummary(image, inspector, images) {
         viewAllButton.className = 'oj-button oj-button-secondary image-inspector-view-all';
         viewAllButton.type = 'button';
         viewAllButton.dataset.inspectorAction = 'view-all';
-        viewAllButton.textContent = `View all metadata (${metadata.raw.length})`;
+        viewAllButton.textContent = t('View all metadata ({total})', { total: metadata.raw.length });
         container.append(viewAllButton);
     }
 
@@ -996,17 +1005,17 @@ function buildInspectorImageNavigation(image, images) {
     previous.className = 'oj-button oj-button-ghost oj-button-compact';
     previous.type = 'button';
     previous.dataset.inspectorImageDirection = 'previous';
-    previous.setAttribute('aria-label', 'Show previous image information');
-    previous.append(buildIcon('arrow-left'), 'Previous');
+    previous.setAttribute('aria-label', t('Show previous image information'));
+    previous.append(buildIcon('arrow-left'), t('Previous'));
     const position = document.createElement('span');
     position.className = 'oj-caption oj-muted';
-    position.textContent = `${currentIndex + 1} of ${images.length}`;
+    position.textContent = t('{current} of {total}', { current: currentIndex + 1, total: images.length });
     const next = document.createElement('button');
     next.className = 'oj-button oj-button-ghost oj-button-compact';
     next.type = 'button';
     next.dataset.inspectorImageDirection = 'next';
-    next.setAttribute('aria-label', 'Show next image information');
-    next.append('Next', buildIcon('arrow-right'));
+    next.setAttribute('aria-label', t('Show next image information'));
+    next.append(t('Next'), buildIcon('arrow-right'));
     navigation.append(previous, position, next);
     return navigation;
 }
@@ -1047,7 +1056,7 @@ function buildMetadataSummarySection(metadata) {
     section.className = 'image-inspector-section';
     const heading = document.createElement('h3');
     heading.className = 'oj-heading-4';
-    heading.textContent = 'Metadata';
+    heading.textContent = t('Metadata');
     section.append(heading);
 
     const accordions = document.createElement('div');
@@ -1079,13 +1088,13 @@ function buildMetadataAccordion(label, group) {
         const error = document.createElement('p');
         error.className = 'oj-inline-message';
         error.dataset.ojKind = 'warning';
-        error.textContent = group.error;
+        error.textContent = localizedMessage(group.error);
         content.append(error);
     } else if (group.entries.length) {
         const rows = document.createElement('dl');
         rows.className = 'oj-key-value image-metadata-rows';
         for (const entry of selectReadableEntries(group.entries)) {
-            rows.append(buildMetadataRow(entry.label, entry.value));
+            rows.append(buildMetadataRow(metadataLabel(entry.label), entry.value));
         }
         content.append(rows);
     }
@@ -1097,15 +1106,15 @@ function buildMetadataAccordion(label, group) {
 
 function metadataGroupSummary(group) {
     if (group.status === 'unreadable') {
-        return 'Unreadable';
+        return t('Unreadable');
     }
     if (group.status === 'none') {
-        return 'None';
+        return t('None');
     }
     if (group.status === 'notChecked') {
-        return 'Not checked';
+        return t('Not checked');
     }
-    return group.entries.length ? pluralize('field', group.entries.length) : 'Present';
+    return group.entries.length ? pluralize('field', group.entries.length) : t('Present');
 }
 
 function selectReadableEntries(entries) {
@@ -1127,7 +1136,7 @@ function buildPrivacySection(privacy) {
     section.className = 'image-inspector-section';
     const heading = document.createElement('h3');
     heading.className = 'oj-heading-4';
-    heading.textContent = 'Privacy';
+    heading.textContent = t('Privacy');
     section.append(heading);
 
     if (!summary.findings.length) {
@@ -1141,7 +1150,7 @@ function buildPrivacySection(privacy) {
     const rows = document.createElement('dl');
     rows.className = 'oj-key-value image-metadata-rows';
     for (const finding of summary.findings) {
-        rows.append(buildMetadataRow(finding.label, 'Present', finding.warning ? 'warning' : ''));
+        rows.append(buildMetadataRow(finding.label, t('Present'), finding.warning ? 'warning' : ''));
     }
     section.append(rows);
     return section;
@@ -1149,12 +1158,12 @@ function buildPrivacySection(privacy) {
 
 function buildContentCredentialsSection(credentials) {
     const section = buildInspectorSection(
-        'Content Credentials',
-        [['C2PA', credentials.status === 'notChecked' ? 'Not checked' : credentials.status]],
+        t('Content Credentials'),
+        [['C2PA', credentials.status === 'notChecked' ? t('Not checked') : credentials.status]],
     );
     const helper = document.createElement('p');
     helper.className = 'oj-helper image-inspector-section-helper';
-    helper.textContent = credentials.summary;
+    helper.textContent = localizedMessage(credentials.summary);
     section.append(helper);
     return section;
 }
@@ -1166,34 +1175,41 @@ function buildAllMetadataView(inspector) {
     backButton.className = 'oj-button oj-button-ghost oj-button-compact image-inspector-back';
     backButton.type = 'button';
     backButton.dataset.inspectorAction = 'summary';
-    backButton.append(buildIcon('arrow-left'), 'Image Info');
+    backButton.append(buildIcon('arrow-left'), t('Image Info'));
 
     const search = document.createElement('input');
     search.className = 'oj-input metadata-search-input';
     search.type = 'search';
-    search.placeholder = 'Search metadata...';
-    search.setAttribute('aria-label', 'Search metadata');
+    search.placeholder = t('Search metadata...');
+    search.setAttribute('aria-label', t('Search metadata'));
     search.value = inspector.query;
 
     const modeToggle = document.createElement('div');
     modeToggle.className = 'oj-segmented metadata-view-toggle';
     modeToggle.setAttribute('role', 'radiogroup');
-    modeToggle.setAttribute('aria-label', 'Metadata labels');
+    modeToggle.setAttribute('aria-label', t('Metadata labels'));
     modeToggle.append(
-        buildMetadataModeOption('readable', 'Readable', inspector.metadataMode),
-        buildMetadataModeOption('raw', 'Raw', inspector.metadataMode),
+        buildMetadataModeOption('readable', t('Readable'), inspector.metadataMode),
+        buildMetadataModeOption('raw', t('Raw'), inspector.metadataMode),
     );
 
+    container.append(backButton, search, modeToggle, buildMetadataResults(inspector));
+    return container;
+}
+
+export function buildMetadataResults(inspector) {
+    const container = document.createElement('div');
+    container.className = 'metadata-results';
     const entries = filterMetadataEntries(inspector.data?.raw ?? [], inspector.query);
     const resultCount = document.createElement('p');
     resultCount.className = 'oj-caption oj-muted metadata-result-count';
     resultCount.textContent = pluralize('result', entries.length);
-    container.append(backButton, search, modeToggle, resultCount);
+    container.append(resultCount);
 
     if (!entries.length) {
         const empty = document.createElement('p');
         empty.className = 'oj-inline-message image-inspector-message';
-        empty.textContent = inspector.query ? 'No metadata matches this search.' : 'No metadata fields found.';
+        empty.textContent = inspector.query ? t('No metadata matches this search.') : t('No metadata fields found.');
         container.append(empty);
         return container;
     }
@@ -1213,7 +1229,7 @@ function buildAllMetadataView(inspector) {
         for (const entry of groupEntries) {
             rows.append(
                 buildMetadataRow(
-                    inspector.metadataMode === 'raw' ? entry.key : entry.label,
+                    inspector.metadataMode === 'raw' ? entry.key : metadataLabel(entry.label),
                     entry.value,
                 ),
             );
@@ -1244,7 +1260,7 @@ function buildPreviewResult(image, result) {
     const chip = document.createElement('span');
     const tone = buildResultTone(result);
     chip.className = `oj-badge oj-badge-${tone === 'failure' ? 'danger' : tone === 'negative' ? 'warning' : 'success'}`;
-    chip.textContent = result.success ? buildResultChipText(image, result) : result.message;
+    chip.textContent = buildResultChipText(image, result);
 
     resultElement.append(chip);
     return resultElement;
@@ -1268,36 +1284,36 @@ export function buildResizeInputState(state) {
 
 function buildPresetResolutionText(preset) {
     if (preset.resizeMode === 'width' && preset.width) {
-        return `Width ${preset.width}px`;
+        return t('Width {value}px', { value: preset.width });
     }
 
     if (preset.resizeMode === 'height' && preset.height) {
-        return `Height ${preset.height}px`;
+        return t('Height {value}px', { value: preset.height });
     }
 
-    return 'Original resolution';
+    return t('Original resolution');
 }
 
 export function buildPresetLibrarySummary(preset) {
     const format = preset.format.toUpperCase();
-    let resolution = 'Original size';
+    let resolution = t('Original size');
     if (preset.resizeMode === 'width' && preset.width) {
-        resolution = `Width ${preset.width} px`;
+        resolution = t('Width {value} px', { value: preset.width });
     } else if (preset.resizeMode === 'height' && preset.height) {
-        resolution = `Height ${preset.height} px`;
+        resolution = t('Height {value} px', { value: preset.height });
     }
 
-    const quality = format === 'PNG' ? 'Lossless' : `Q${preset.quality}`;
+    const quality = format === 'PNG' ? t('Lossless') : `Q${preset.quality}`;
     return `${format} · ${resolution} · ${quality}`;
 }
 
 function buildPresetFilenameText(preset) {
     const component = preset.filenameComponent?.trim();
     if (!component) {
-        return 'No filename component';
+        return t('No filename component');
     }
 
-    const label = preset.filenameMode === 'postfix' ? 'Postfix' : 'Prefix';
+    const label = preset.filenameMode === 'postfix' ? t('Postfix') : t('Prefix');
     return `${label} ${component}`;
 }
 
@@ -1333,7 +1349,7 @@ function buildDisplayFileType(image, result) {
 
 function buildResultChipText(image, result) {
     if (!result?.success) {
-        return result?.message ?? '';
+        return localizedMessage(result?.message) ?? '';
     }
 
     const output = [
@@ -1341,5 +1357,11 @@ function buildResultChipText(image, result) {
         buildDisplayDimensions(image, result),
         formatBytes(result.convertedSize),
     ].join(' · ');
-    return `${output} · ${result.message}`;
+    const delta = Number(result.deltaBytes);
+    const change = result.deltaBytes == null || result.percentChange == null
+        ? localizedMessage(result.message)
+        : t(delta >= 0 ? '{size} saved ({percent})' : '{size} larger ({percent})', {
+            size: formatBytes(Math.abs(delta)), percent: formatPercent(result.percentChange),
+        });
+    return `${output} · ${change}`;
 }

@@ -1,3 +1,4 @@
+import { decimal, metadataLabel, t } from './i18n.js';
 const SIZE_UNITS = ["B", "KB", "MB", "GB"];
 
 export function formatBytes(bytes = 0) {
@@ -17,7 +18,7 @@ export function formatBytes(bytes = 0) {
     return `${Math.round(value)} ${SIZE_UNITS[unitIndex]}`;
   }
 
-  return `${value.toFixed(1)} ${SIZE_UNITS[unitIndex]}`;
+  return `${decimal(value)} ${SIZE_UNITS[unitIndex]}`;
 }
 
 export function formatPercent(value = 0) {
@@ -25,7 +26,7 @@ export function formatPercent(value = 0) {
     return "0%";
   }
 
-  return `${Math.abs(value).toFixed(1)}%`;
+  return `${decimal(Math.abs(value))}%`;
 }
 
 export function formatDuration(milliseconds = 0) {
@@ -34,8 +35,8 @@ export function formatDuration(milliseconds = 0) {
   const remainingSeconds = seconds % 60;
 
   return minutes > 0
-    ? `${minutes}min ${remainingSeconds}sec`
-    : `${remainingSeconds}sec`;
+    ? t("{minutes}min {seconds}sec", { minutes, seconds: remainingSeconds })
+    : t("{seconds}sec", { seconds: remainingSeconds });
 }
 
 export function formatDate(value = "") {
@@ -54,17 +55,17 @@ export function formatDimensions(width, height) {
 export function formatMegapixels(width, height) {
   const pixels = Number(width) * Number(height);
   if (!Number.isFinite(pixels) || pixels <= 0) {
-    return "Unknown";
+    return t("Unknown");
   }
 
-  return `${(pixels / 1_000_000).toFixed(1)} MP`;
+  return `${decimal(pixels / 1_000_000)} MP`;
 }
 
 export function formatAspectRatio(width, height) {
   const normalizedWidth = Math.round(Number(width));
   const normalizedHeight = Math.round(Number(height));
   if (normalizedWidth <= 0 || normalizedHeight <= 0) {
-    return "Unknown";
+    return t("Unknown");
   }
 
   const divisor = greatestCommonDivisor(normalizedWidth, normalizedHeight);
@@ -74,7 +75,7 @@ export function formatAspectRatio(width, height) {
     return `${ratioWidth}:${ratioHeight}`;
   }
 
-  return `${(normalizedWidth / normalizedHeight).toFixed(2)}:1`;
+  return `${decimal(normalizedWidth / normalizedHeight, 2)}:1`;
 }
 
 function greatestCommonDivisor(left, right) {
@@ -93,26 +94,26 @@ export function filterMetadataEntries(entries, query) {
   }
 
   return entries.filter(entry =>
-    [entry.label, entry.key, entry.value]
+    [entry.label, metadataLabel(entry.label), entry.key, entry.value]
       .some(value => String(value ?? "").toLocaleLowerCase().includes(needle)),
   );
 }
 
 export function buildPrivacySummary(privacy = {}) {
   const findings = [
-    privacy.gps && { label: "GPS location", warning: true },
-    privacy.serialNumber && { label: "Device serial", warning: true },
-    privacy.deviceModel && { label: "Device model", warning: true },
-    privacy.creator && { label: "Creator information", warning: false },
-    privacy.software && { label: "Software information", warning: false },
-    privacy.timestamps && { label: "Timestamps", warning: false },
+    privacy.gps && { label: t("GPS location"), warning: true },
+    privacy.serialNumber && { label: t("Device serial"), warning: true },
+    privacy.deviceModel && { label: t("Device model"), warning: true },
+    privacy.creator && { label: t("Creator information"), warning: false },
+    privacy.software && { label: t("Software information"), warning: false },
+    privacy.timestamps && { label: t("Timestamps"), warning: false },
   ].filter(Boolean);
 
   return {
     findings,
     emptyText: findings.length
       ? ""
-      : "No obvious location or device identifiers detected.",
+      : t("No obvious location or device identifiers detected."),
   };
 }
 
@@ -122,18 +123,18 @@ export function sanitizeNumberInput(value) {
 }
 
 export function pluralize(word, count) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
+  return t(word, { count });
 }
 
 export function buildDeletePresetConfirmation(name) {
-  return ['Delete preset "', name, '"?'].join("");
+  return t('Delete preset "{name}"?', { name });
 }
 
 export function buildStatisticsTitle(version) {
   const normalizedVersion = String(version ?? "").trim();
   return normalizedVersion
-    ? `BulkPixel ${normalizedVersion} Statistics`
-    : "BulkPixel Statistics";
+    ? t("BulkPixel {version} Statistics", { version: normalizedVersion })
+    : t("BulkPixel Statistics");
 }
 
 export function escapeHtml(value) {
@@ -146,11 +147,10 @@ export function escapeHtml(value) {
 }
 
 export function buildSummaryDeltaText(deltaBytes, percentChange) {
-  if (deltaBytes >= 0) {
-    return `${formatBytes(deltaBytes)} saved (${formatPercent(percentChange)})`;
-  }
-
-  return `output is ${formatBytes(Math.abs(deltaBytes))} larger (${formatPercent(percentChange)})`;
+  const key = deltaBytes >= 0
+    ? "{size} saved ({percent})"
+    : "output is {size} larger ({percent})";
+  return t(key, { size: formatBytes(Math.abs(deltaBytes)), percent: formatPercent(percentChange) });
 }
 
 export function buildResultTone(result) {
