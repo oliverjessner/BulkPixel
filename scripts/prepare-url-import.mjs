@@ -112,7 +112,12 @@ function prepare() {
         for (const dependency of dependencies) {
             const relative = path.relative(root, dependency);
             if (!relative.startsWith('node_modules/')) throw new Error(`Dependency outside project: ${relative}`);
-            cpSync(dependency, path.join(runtime, relative), { recursive: true, dereference: true });
+            cpSync(dependency, path.join(runtime, relative), {
+                recursive: true,
+                dereference: true,
+                // Fetchary installs a Chrome cache inside its package, even for HTML-only consumers.
+                filter: source => path.basename(source) !== '.fetchary-browsers',
+            });
         }
         writeFileSync(path.join(runtime, 'fingerprint'), fingerprint);
         mkdirSync(path.dirname(binary), { recursive: true });
