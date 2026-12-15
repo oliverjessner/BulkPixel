@@ -1,3 +1,5 @@
+# 3.4.0
+
 # 3.3.0
 
 - Use a compact, borderless oj-designsystem app header with the app name, centered watcher status, accessible active navigation and responsive overflow in narrow windows.
