@@ -7,7 +7,7 @@ The macOS Dock menu provides `Convert`, `Presets`, and `Watched Folders` shortcu
 
 The desktop app header and its responsive navigation are presentation controls; terminal workflows continue to use the commands above, with shared presets and conversion behavior.
 
-Desktop **Settings → Appearance** controls the app's light or dark theme, following the system until a choice is saved; this visual preference does not affect terminal output or conversion settings.
+The desktop **Settings** view (⌘,) offers **System**, **Light**, and **Dark** under **Appearance** and **English** or **Deutsch** under **Language**. Defaults are the system appearance and English. These preferences are saved locally and apply immediately to the desktop interface. The CLI keeps its English output and existing command names. Conversion options, presets and statistics remain shared.
 
 The desktop app menu and **Settings → About BulkPixel** open the same About modal with native app metadata and links opened in the default browser; terminal users can read the same release version with `bulkpixel --version`.
 

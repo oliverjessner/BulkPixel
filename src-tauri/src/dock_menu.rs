@@ -14,10 +14,11 @@ use objc2_foundation::{ns_string, MainThreadMarker, NSString};
 
 use crate::app_navigation::AppView;
 
-const ITEMS: [(AppView, &str); 3] = [
+const ITEMS: [(AppView, &str); 4] = [
     (AppView::Convert, "Convert"),
     (AppView::Presets, "Presets"),
     (AppView::WatchedFolders, "Watched Folders"),
+    (AppView::Settings, "Settings"),
 ];
 
 struct DockMenuState {
@@ -29,6 +30,18 @@ struct DockMenuState {
 
 thread_local! {
     static DOCK_MENU: OnceCell<DockMenuState> = const { OnceCell::new() };
+}
+
+pub(crate) fn set_labels(labels: &[String; ITEMS.len()]) {
+    DOCK_MENU.with(|state| {
+        if let Some(state) = state.get() {
+            for (index, label) in labels.iter().enumerate() {
+                if let Some(item) = state.menu.itemAtIndex(index as isize) {
+                    item.setTitle(&NSString::from_str(label));
+                }
+            }
+        }
+    });
 }
 
 pub(crate) fn install(app: &tauri::AppHandle) -> Result<(), String> {

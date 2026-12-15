@@ -1,13 +1,15 @@
+import { bindStaticText, t } from './i18n.js';
 import { createAboutModal, toast } from './vendor/oj-designsystem/index.js';
 
 export function createAppAbout({ appApi, eventApi, invoke }) {
     const buttons = [...document.querySelectorAll('[data-about-open]')];
     let modal;
+    let translateModal;
     let loading;
     let unlisten;
     let disposed = false;
 
-    const onOpenError = () => toast('The link could not be opened in your browser. Please try again.', {type:'error', root:modal.node});
+    const onOpenError = () => toast(t('The link could not be opened in your browser. Please try again.'), {dismissLabel:t('Dismiss notification'), type:'error', root:modal.node});
 
     async function loadModal() {
         if (modal) return modal;
@@ -25,6 +27,7 @@ export function createAppAbout({ appApi, eventApi, invoke }) {
                     accent: getComputedStyle(document.documentElement).getPropertyValue('--oj-accent').trim(),
                     onOpenExternal: url => invoke('open_external_url', { url }),
                 });
+                translateModal = bindStaticText(modal.node);
                 document.body.append(modal.node);
                 modal.node.addEventListener('oj:openerror', onOpenError);
                 return modal;
@@ -37,9 +40,12 @@ export function createAppAbout({ appApi, eventApi, invoke }) {
         if (disposed) return;
         try {
             const about = await loadModal();
-            if (!disposed) about.open(trigger);
+            if (!disposed) {
+                translateModal();
+                about.open(trigger);
+            }
         } catch {
-            if (!disposed) toast('App information could not be loaded. Please try again.', {type:'error'});
+            if (!disposed) toast(t('App information could not be loaded. Please try again.'), {dismissLabel:t('Dismiss notification'), type:'error'});
         }
     }
 
@@ -54,7 +60,7 @@ export function createAppAbout({ appApi, eventApi, invoke }) {
         async start() {
             unlisten = await eventApi.listen('show-about', () => {
                 void consumeRequest().catch(() => {
-                    if (!disposed) toast('About could not be opened. Please try again.', {type:'error'});
+                    if (!disposed) toast(t('About could not be opened. Please try again.'), {dismissLabel:t('Dismiss notification'), type:'error'});
                 });
             });
             if (disposed) { unlisten(); return; }

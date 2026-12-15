@@ -15,7 +15,7 @@ test('one shared About modal uses Tauri metadata, contains focus, inherits theme
         window.__TAURI__.app.getVersion = async () => '9.8.7';
     }});
     await page.click('#app-settings-trigger');
-    await page.waitForSelector('#app-settings-dialog[open]');
+    await page.waitForSelector('#settings-view:not([hidden])');
     await page.click('[data-about-open]');
     await page.waitForSelector('.oj-about-modal[open] .oj-about-panel');
     const panel = await page.$('.oj-about-modal .oj-about-panel');
@@ -39,10 +39,9 @@ test('one shared About modal uses Tauri metadata, contains focus, inherits theme
     await page.screenshot({path:'/tmp/bulkpixel-3.3.0-qa/about-light.png'});
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.activeElement.matches('[data-about-open]'));
-    assert.equal(await page.$eval('#app-settings-dialog', node => node.open), true);
-    await page.click('[data-oj-theme-toggle]');
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => !document.querySelector('#app-settings-dialog').open);
+    assert.equal(await page.$eval('#settings-view', node => !node.hidden), true);
+    await page.click('input[name="theme"][value="dark"] + span');
+    await page.click('[data-view="convert"]');
     await nativeAbout(page);
     await nativeAbout(page);
     assert.equal(await page.$$eval('.oj-about-modal .oj-about-panel', nodes => nodes.length), 1);

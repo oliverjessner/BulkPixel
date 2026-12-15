@@ -51,7 +51,7 @@ export async function appBrowser(t, { width = 1380, height = 1000, scenario = 'e
         assert.equal(response.status(), 200, 'the test server must serve the real app');
         try {
             await page.waitForFunction(() => document.querySelector('[data-oj-app-header-ready]')
-                && document.querySelector('#global-watcher-status-label')?.textContent.includes('Watching'), {timeout:10000});
+                && document.querySelector('#global-watcher-status')?.dataset.kind === 'watching', {timeout:10000});
         } catch (cause) {
             const state = await page.evaluate(() => ({ready:document.readyState,header:document.querySelector('header')?.outerHTML,status:document.querySelector('#global-watcher-status-label')?.textContent}));
             throw new Error(JSON.stringify({errors,state}), {cause});

@@ -85,6 +85,10 @@ Choose a folder, input formats and one or more presets to convert matching files
 
 ![BulkPixel Watched Folders with input format filters, preset selection and overwrite controls](src/assets/mockups/watched_folders_directory.webp)
 
+## Language and appearance
+
+Open **Settings** (⌘,) to switch between English and German or choose **System**, **Light** or **Dark**. BulkPixel remembers both choices locally. You can change them without reloading your images. English and the system appearance are the defaults.
+
 ## Review conversion savings
 
 Click the BulkPixel logo in the header to see conversion totals, storage savings, processing time and activity dates. The same statistics are available in Terminal with `bulkpixel stats`.

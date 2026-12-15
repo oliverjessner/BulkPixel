@@ -15,3 +15,8 @@ await cp(path.join(packageDirectory, 'dist'), destination, { recursive: true });
 for (const filename of ['LICENSE', 'THIRD-PARTY-NOTICES.md']) {
     await cp(path.join(packageDirectory, filename), path.join(destination, filename));
 }
+
+// i18next ships a standalone ES module. Keep it local for Tauri's self-only CSP.
+const i18next = path.dirname(require.resolve('i18next/package.json'));
+await cp(path.join(i18next, 'dist/esm/i18next.js'), path.join(destination, '../i18next.js'));
+await cp(path.join(i18next, 'LICENSE'), path.join(destination, '../i18next-LICENSE'));

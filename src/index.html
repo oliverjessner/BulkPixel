@@ -49,7 +49,7 @@
                         <a class="oj-nav-link app-mode-button" href="#magic-view" data-view="magic">
                             <i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>Watched Folders</span>
                         </a>
-                        <a id="app-settings-trigger" class="oj-nav-link" href="#app-settings-dialog" aria-haspopup="dialog">
+                        <a id="app-settings-trigger" class="oj-nav-link app-mode-button" href="#settings-view" data-view="settings">
                             <i class="fa-solid fa-gear" aria-hidden="true"></i><span>Settings</span>
                         </a>
                     </div>
@@ -828,6 +828,54 @@
                 </section>
             </main>
 
+            <main id="settings-view" class="app-view preferences" aria-labelledby="app-settings-title" hidden>
+                <h1 id="app-settings-title" class="oj-heading-2">Settings</h1>
+                <section class="oj-panel preferences-panel" aria-labelledby="appearance-title">
+                    <h2 id="appearance-title" class="oj-heading-3">Appearance</h2>
+                    <p class="oj-helper">Follow macOS or choose a theme.</p>
+                    <div class="theme-options" role="radiogroup" aria-labelledby="appearance-title">
+                        <label>
+                            <input class="oj-sr-only" type="radio" name="theme" value="system" checked />
+                            <span class="theme-preview theme-system" aria-hidden="true"></span>
+                            <span>System</span>
+                        </label>
+                        <label>
+                            <input class="oj-sr-only" type="radio" name="theme" value="light" />
+                            <span class="theme-preview theme-light" aria-hidden="true"></span>
+                            <span>Light</span>
+                        </label>
+                        <label>
+                            <input class="oj-sr-only" type="radio" name="theme" value="dark" />
+                            <span class="theme-preview theme-dark" aria-hidden="true"></span>
+                            <span>Dark</span>
+                        </label>
+                    </div>
+                    <div class="preference-row">
+                        <div>
+                            <h2 id="language-title" class="oj-heading-3">Language</h2>
+                            <p class="oj-helper">Changes apply immediately.</p>
+                        </div>
+                        <div class="oj-segmented" role="radiogroup" aria-labelledby="language-title">
+                            <label><input type="radio" name="language" value="en" checked /><span lang="en">English</span></label>
+                            <label><input type="radio" name="language" value="de" /><span lang="de">Deutsch</span></label>
+                        </div>
+                    </div>
+                    <p id="preference-error" class="oj-inline-message" data-oj-kind="warning" role="status" hidden>
+                        This choice only applies until you close BulkPixel. Local storage is unavailable.
+                    </p>
+                </section>
+                <section class="oj-panel preferences-panel preference-row" aria-label="About BulkPixel">
+                    <div class="oj-cluster">
+                        <img src="/assets/icons/logo.png" alt="" width="40" height="40" />
+                        <div>
+                            <h2 class="oj-heading-3">BulkPixel</h2>
+                            <p id="settings-version" class="oj-caption oj-muted"></p>
+                        </div>
+                    </div>
+                    <button class="oj-button oj-button-secondary" type="button" data-about-open>About BulkPixel</button>
+                </section>
+            </main>
+
             <footer id="convert-action-bar" class="oj-panel action-bar">
                 <div class="action-summary" role="status" aria-live="polite" aria-atomic="true">
                     <div class="status-line">
@@ -847,33 +895,6 @@
                 </div>
             </footer>
         </div>
-
-        <dialog id="app-settings-dialog" class="oj-dialog" data-oj-dialog aria-labelledby="app-settings-title">
-            <div class="oj-dialog-header">
-                <h2 id="app-settings-title" class="oj-dialog-title">App Settings</h2>
-                <button class="oj-icon-button" type="button" data-oj-dialog-close aria-label="Close settings">
-                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                </button>
-            </div>
-            <div class="oj-dialog-body">
-                <section class="oj-stack" aria-labelledby="appearance-title">
-                    <div class="oj-toolbar">
-                        <div>
-                            <h3 id="appearance-title" class="oj-heading-3">Appearance</h3>
-                            <p class="oj-body-muted">Use a light or dark theme.</p>
-                        </div>
-                        <button class="oj-icon-button oj-theme-toggle" type="button" data-oj-theme-toggle aria-label="Dark theme" aria-pressed="false">
-                            <i class="fa-solid fa-sun" data-oj-theme-icon="light" aria-hidden="true"></i>
-                            <i class="fa-solid fa-moon" data-oj-theme-icon="dark" aria-hidden="true"></i>
-                        </button>
-                    </div>
-                    <p class="oj-helper">Follows your system appearance until you choose a theme.</p>
-                </section>
-            </div>
-            <div class="oj-dialog-footer">
-                <button class="oj-button oj-button-secondary" type="button" data-about-open>About BulkPixel</button>
-            </div>
-        </dialog>
 
         <dialog id="url-import-dialog" class="oj-dialog url-import-dialog" data-oj-dialog
             aria-labelledby="url-import-title" aria-describedby="url-import-description">

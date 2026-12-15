@@ -1,3 +1,4 @@
+import { decimal, localizedMessage, t } from './i18n.js';
 import { closeDialog, openDialog } from './vendor/oj-designsystem/index.js';
 
 export function parseImageUrls(text) {
@@ -9,18 +10,21 @@ export function parseImageUrls(text) {
         const raw = line.trim();
         if (!raw) return;
         try {
-            if (raw.length > 8192 || /[\u0000-\u0020]/u.test(raw)) throw new Error('Enter one complete URL per line.');
+            if (raw.length > 8192 || /[\u0000-\u0020]/u.test(raw)) throw new Error(t('Enter one complete URL per line.'));
             const url = new URL(raw);
-            if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) throw new Error('Only HTTP and HTTPS URLs are supported.');
-            if (url.username || url.password) throw new Error('URLs containing usernames or passwords are not supported.');
+            if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) throw new Error(t('Only HTTP and HTTPS URLs are supported.'));
+            if (url.username || url.password) throw new Error(t('URLs containing usernames or passwords are not supported.'));
             url.hash = '';
             if (seen.has(url.href)) duplicates += 1;
             else { seen.add(url.href); urls.push(url.href); }
         } catch (error) {
-            errors.push(`Line ${index + 1}: ${error instanceof TypeError ? 'Enter a complete HTTP or HTTPS image or website URL.' : error.message}`);
+            errors.push(t('Line {line}: {error}', {
+                line: index + 1,
+                error: error instanceof TypeError ? t('Enter a complete HTTP or HTTPS image or website URL.') : error.message,
+            }));
         }
     });
-    if (urls.length > 100) errors.push('Enter up to 100 image or website URLs at a time.');
+    if (urls.length > 100) errors.push(t('Enter up to 100 image or website URLs at a time.'));
     return { urls, errors, duplicates };
 }
 
@@ -60,9 +64,12 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
         const parsed = parseImageUrls(input.value);
         const validSize = Number.isInteger(Number(sizeInput.value)) && Number(sizeInput.value) >= 1 && Number(sizeInput.value) <= 200;
         const notes = [...parsed.errors];
-        if (parsed.duplicates) notes.push(`${parsed.duplicates} duplicate URL${parsed.duplicates === 1 ? '' : 's'} ignored.`);
-        if (!validSize) notes.push('Maximum image size must be between 1 and 200 MB.');
-        if (!notes.length && parsed.urls.length) notes.push(`${parsed.urls.length} URL${parsed.urls.length === 1 ? '' : 's'} ready to import. ${imagesOnly ? 'Only the selected images will be imported.' : 'Websites import all discovered images.'}`);
+        if (parsed.duplicates) notes.push(t('duplicateUrl', { count: parsed.duplicates }));
+        if (!validSize) notes.push(t('Maximum image size must be between 1 and 200 MB.'));
+        if (!notes.length && parsed.urls.length) {
+            notes.push(t('readyUrl', { count: parsed.urls.length }));
+            notes.push(imagesOnly ? t('Only the selected images will be imported.') : t('Websites import all discovered images.'));
+        }
         validation.textContent = notes.join(' ');
         validation.dataset.invalid = String(parsed.errors.length > 0 || !validSize);
         input.setAttribute('aria-invalid', String(parsed.errors.length > 0));
@@ -70,8 +77,8 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
         input.disabled = busy;
         sizeInput.disabled = busy;
         cancel.disabled = cancelRequested;
-        cancel.textContent = cancelRequested ? 'Canceling…' : busy || !items.length ? 'Cancel' : 'Done';
-        submit.textContent = busy ? 'Importing…' : 'Import Images';
+        cancel.textContent = cancelRequested ? t('Canceling…') : busy || !items.length ? t('Cancel') : t('Done');
+        submit.textContent = busy ? t('Importing…') : t('Import Images');
         retry.hidden = busy || !items.some(item => ['failed', 'canceled'].includes(item.status));
         return parsed;
     }
@@ -84,17 +91,23 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
         name.className = 'oj-caption url-import-result-name';
         // Keep signed query strings out of result labels and tooltips.
         try { const url = new URL(item.url); name.textContent = `${url.hostname}${url.pathname}`; }
-        catch { name.textContent = `Image ${item.index + 1}`; }
+        catch { name.textContent = t('Image {index}', { index: item.index + 1 }); }
         const status = root.createElement('span');
         status.className = 'oj-caption url-import-result-status';
-        status.textContent = { waiting: 'Waiting', discovering: 'Finding images', discovered: 'Images found', downloading: 'Downloading', ready: 'Ready', failed: 'Failed', canceled: 'Canceled' }[item.status] ?? 'Waiting';
+        const labels = {
+            waiting: 'Waiting', discovering: 'Finding images', discovered: 'Images found',
+            downloading: 'Downloading', ready: 'Ready', failed: 'Failed', canceled: 'Canceled',
+        };
+        status.textContent = t(labels[item.status] ?? 'Waiting');
         row.append(name, status);
         const message = root.createElement('span');
         message.className = 'oj-helper url-import-result-message';
         if (item.status === 'downloading' && item.downloadedBytes) {
-            const megabytes = (item.downloadedBytes / (1024 * 1024)).toFixed(1);
-            message.textContent = `${megabytes} MB downloaded${item.totalBytes ? ` of ${(item.totalBytes / (1024 * 1024)).toFixed(1)} MB` : ''}`;
-        } else message.textContent = item.message ?? '';
+            const size = decimal(item.downloadedBytes / (1024 * 1024));
+            message.textContent = item.totalBytes
+                ? t('{size} MB downloaded of {total} MB', { size, total: decimal(item.totalBytes / (1024 * 1024)) })
+                : t('{size} MB downloaded', { size });
+        } else message.textContent = localizedMessage(item.message) ?? '';
         row.append(message);
         return row;
     }
@@ -136,14 +149,14 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
         cancelRequested = true;
         updateValidation();
         try { await invoke('cancel_url_import', { batchId }); }
-        catch { summary.hidden = false; summary.textContent = 'Unable to cancel immediately. The current request will time out shortly.'; }
+        catch { summary.hidden = false; summary.textContent = t('Unable to cancel immediately. The current request will time out shortly.'); }
     }
 
     async function start(urls) {
         if (busy || isBusy()) return;
         const alreadyLoaded = loadedUrls();
         urls = urls.filter(url => !alreadyLoaded.has(url));
-        if (!urls.length) { validation.textContent = 'Those URLs are already loaded.'; submit.disabled = true; return; }
+        if (!urls.length) { validation.textContent = t('Those URLs are already loaded.'); submit.disabled = true; return; }
         busy = true;
         cancelRequested = false;
         batchId = `url-${crypto.randomUUID()}`;
@@ -178,7 +191,7 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
             }
             if (cancelRequested) {
                 items.filter(item => item.status === 'waiting').forEach(item => {
-                    const canceled = { ...item, status: 'canceled', message: 'Import canceled.' };
+                    const canceled = { ...item, status: 'canceled', message: t('Import canceled.') };
                     receive(canceled);
                     response.items.push(canceled);
                 });
@@ -186,13 +199,16 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
             const ready = response.items.filter(item => item.status === 'ready').length;
             const failed = response.items.filter(item => item.status === 'failed').length;
             const canceled = response.items.filter(item => item.status === 'canceled').length;
-            const message = `${ready} image${ready === 1 ? '' : 's'} imported${failed ? `, ${failed} failed` : ''}${canceled ? `, ${canceled} canceled` : ''}.`;
+            const parts = [t('{images} imported', { images: t('image', { count: ready }) })];
+            if (failed) parts.push(t('{value} failed', { value: failed }));
+            if (canceled) parts.push(t('{value} canceled', { value: canceled }));
+            const message = parts.join(', ') + '.';
             summary.textContent = message;
             summary.hidden = false;
             onStatus(failed || canceled ? 'warning' : 'success', message);
             closeWhenFinished = cancelRequested || !failed && !canceled;
         } catch (error) {
-            const message = typeof error === 'string' ? error : 'The image import could not be completed. Try again.';
+            const message = typeof error === 'string' ? localizedMessage(error) : t('The image import could not be completed. Try again.');
             items = items.map(item => item.status === 'ready' ? item : { ...item, status: cancelRequested ? 'canceled' : 'failed', message });
             renderProgress();
             summary.textContent = message;

@@ -38,6 +38,12 @@ body {
     max-inline-size: 100%;
 }
 
+/* Allow the longer German navigation to fit in the default window. */
+.app-header:lang(de) [data-oj-app-header-links] > .app-mode-button {
+    padding-inline: var(--oj-space-2);
+    gap: var(--oj-space-1);
+}
+
 .global-watcher-status {
     min-width: 0;
 }
@@ -380,11 +386,13 @@ body {
     display: flex;
 }
 
+.preferences .oj-segmented > label,
 .format-toggle > label,
 .filename-toggle-group > label {
     flex: 1;
 }
 
+.preferences .oj-segmented > label > span,
 .format-toggle > label > span,
 .filename-toggle-group > label > span {
     width: 100%;
@@ -1074,4 +1082,122 @@ body {
         border-radius: 0;
         background: var(--oj-overlay);
     }
+}
+
+.preferences {
+    min-height: 0;
+    overflow: auto;
+    width: min(100%, 720px);
+    justify-self: center;
+    padding: var(--oj-space-5) var(--oj-space-1);
+}
+
+.preferences-panel {
+    margin-top: var(--oj-space-4);
+    padding: var(--oj-space-5);
+}
+
+.preferences .oj-helper,
+.preferences .oj-caption {
+    margin-top: var(--oj-space-1);
+}
+
+.preference-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--oj-space-3);
+}
+
+.preferences-panel > .preference-row {
+    padding-top: var(--oj-space-5);
+    border-top: 1px solid var(--oj-border-subtle);
+}
+
+.preferences .oj-segmented {
+    display: flex;
+    width: min(100%, 240px);
+}
+
+.theme-options {
+    margin-block: var(--oj-space-4) var(--oj-space-5);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--oj-space-3);
+}
+
+.theme-options label {
+    display: grid;
+    gap: var(--oj-space-2);
+    justify-items: center;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.theme-preview {
+    position: relative;
+    width: 100%;
+    height: clamp(80px, 13vh, 128px);
+    overflow: hidden;
+    border-radius: var(--oj-radius-lg);
+    border: 1px solid var(--oj-border-subtle);
+    background: var(--preview-bg);
+}
+
+/* Miniature windows show the three choices independently of the active theme. */
+.theme-light,
+.theme-system {
+    --preview-bg: #e4e9f0;
+    --preview-panel: #fff;
+    --preview-line: #b7c1ce;
+}
+
+.theme-dark {
+    --preview-bg: #17191e;
+    --preview-panel: #2b3038;
+    --preview-line: #687281;
+}
+
+.theme-preview::before,
+.theme-system::after {
+    content: '';
+    position: absolute;
+    inset: 18% 14% -12%;
+    border-radius: var(--oj-radius-md);
+    background:
+        linear-gradient(var(--oj-accent) 0 0) 16% 20% / 24% 8%,
+        linear-gradient(var(--preview-line) 0 0) 25% 44% / 55% 5%,
+        linear-gradient(var(--preview-line) 0 0) 46% 60% / 75% 5%,
+        var(--preview-panel);
+    background-repeat: no-repeat;
+    box-shadow: 0 2px 12px rgb(0 0 0 / 12%);
+}
+
+.theme-system {
+    background: linear-gradient(90deg, var(--preview-bg) 50%, #17191e 50%);
+}
+
+.theme-system::after {
+    --preview-panel: #2b3038;
+    --preview-line: #687281;
+    clip-path: inset(0 0 0 50%);
+}
+
+.theme-options input:checked + .theme-preview,
+.theme-options label:hover .theme-preview {
+    border-color: var(--oj-accent);
+}
+
+.theme-options input:checked + .theme-preview {
+    box-shadow: 0 0 0 2px var(--oj-accent);
+}
+
+.theme-options input:focus-visible + .theme-preview {
+    outline: 2px solid currentColor;
+    outline-offset: 4px;
+}
+
+#preference-error {
+    margin-top: var(--oj-space-3);
 }

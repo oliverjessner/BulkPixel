@@ -8,7 +8,7 @@ async function openSettings(page) {
     const inOverflow = await page.$eval('#app-settings-trigger', node => Boolean(node.closest('[data-oj-dropdown-menu][hidden]')));
     if (inOverflow) await page.click('.oj-app-header-more [data-oj-dropdown-trigger]');
     await page.click('#app-settings-trigger');
-    await page.waitForSelector('#app-settings-dialog[open]');
+    await page.waitForSelector('#settings-view:not([hidden])');
 }
 
 test('shared theme follows the system, styles all views and restores a saved choice after a browser restart', { skip:!chromePath }, async t => {
@@ -29,9 +29,8 @@ test('shared theme follows the system, styles all views and restores a saved cho
     for (const scheme of ['light', 'dark']) {
         if (scheme === 'dark') {
             await openSettings(page);
-            await page.click('[data-oj-theme-toggle]');
-            assert.equal(await page.$eval('[data-oj-theme-toggle]', node => node.getAttribute('aria-pressed')), 'true');
-            await page.keyboard.press('Escape');
+            await page.click('input[value="dark"] + span');
+            assert.equal(await page.$eval('input[name="theme"]:checked', node => node.value), 'dark');
         }
         assert.equal(await theme(page), scheme);
         for (const view of ['convert', 'presets', 'magic']) {
@@ -73,23 +72,27 @@ test('shared theme follows the system, styles all views and restores a saved cho
         await page.keyboard.press('Escape');
         await openSettings(page);
         await page.screenshot({path:`/tmp/bulkpixel-3.3.0-qa/theme-${scheme}-settings.png`});
-        await page.keyboard.press('Escape');
     }
     assert.equal(await page.evaluate(() => localStorage.getItem('bulkpixel-theme')), 'dark');
     page = await app.restart();
     assert.equal(await page.evaluate(() => window.__INITIAL_THEME__), 'dark', 'saved theme wins before app initialization after a full restart');
     assert.equal(await theme(page), 'dark', 'saved dark choice overrides the light system preference');
     await openSettings(page);
-    await page.focus('[data-oj-theme-toggle]');
-    await page.keyboard.press('Space');
+    await page.focus('input[name="theme"]:checked');
+    await page.keyboard.press('ArrowLeft');
     assert.equal(await theme(page), 'light');
     assert.equal(await page.evaluate(() => localStorage.getItem('bulkpixel-theme')), 'light');
-    await page.keyboard.press('Escape');
+    await page.emulateMediaFeatures([{name:'prefers-color-scheme',value:'dark'}]);
+    assert.equal(await theme(page), 'light');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await theme(page), 'dark');
+    assert.equal(await page.evaluate(() => localStorage.getItem('bulkpixel-theme')), null);
+    await page.click('[data-view="convert"]');
     await page.setViewport({width:640,height:700});
     await page.waitForFunction(() => document.querySelector('#app-settings-trigger').closest('[data-oj-dropdown-menu]'));
     await openSettings(page);
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => !document.querySelector('#app-settings-dialog').open);
+    assert.equal(await page.$eval('#app-settings-trigger', node => node.getAttribute('aria-current')), 'page');
+    assert.equal(await page.$eval('input[name="theme"]:checked', node => node.value), 'system');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.waitForFunction(() => document.activeElement.matches('.oj-app-header-more [data-oj-dropdown-trigger]'));
-    assert.match(await page.evaluate(() => document.activeElement.outerHTML), /data-oj-dropdown-trigger/);
 });
