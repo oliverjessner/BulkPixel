@@ -3,16 +3,16 @@
 Preview the generated files and their sizes without changing files:
 
 ```sh
-npm run clean -- --dry-run
+npm run cleanup -- --dry-run
 ```
 
 Remove them:
 
 ```sh
-npm run clean
+npm run cleanup
 ```
 
-`npm run cleanup` is an alias with the same options. Unknown arguments are rejected.
+`npm run cleanup -- --help` lists the options. The existing `npm run clean` alias still works. Unknown arguments are rejected.
 Run cleanup when no development app, test or build is using the generated files.
 
 Cleanup covers Rust build output (including debug/test builds), generated Node
@@ -35,7 +35,7 @@ the `bundle` directories within that tree. App bundles, the current version's DM
 newer versions and unknown files are retained. Only older DMGs with BulkPixel's
 release filename are eligible for removal, and only when the published GitHub
 release has an uploaded asset with an exact matching SHA-256 digest. This also
-applies to `--dry-run`. Missing `gh`, network errors, missing digests, drafts and
+applies to `--dry-run`. Missing `gh`, network errors, missing digests, drafts, prereleases and
 checksum mismatches retain the DMG. No GitHub releases are deleted.
 
 Source files, icons, original test images, screenshots, installed npm dependencies,

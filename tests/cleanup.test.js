@@ -108,7 +108,7 @@ test('native and cross-target bundles, current DMGs and failed-publish files sur
 });
 
 test('only older DMGs with an exact published GitHub asset digest can be removed', t => {
-    for (const outcome of ['published', 'mismatch', 'draft', 'missing', 'offline']) {
+    for (const outcome of ['published', 'mismatch', 'draft', 'prerelease', 'missing', 'offline']) {
         const directory = fixture(t);
         const name = 'BulkPixel_3.1.9_aarch64_adhoc.dmg';
         const relative = `src-tauri/target/release/bundle/dmg/${name}`;
@@ -119,7 +119,7 @@ test('only older DMGs with an exact published GitHub asset digest can be removed
             if (outcome === 'offline') throw new Error('offline');
             if (outcome === 'missing') return null;
             return {
-                tag_name: tag, draft: outcome === 'draft', published_at: '2026-11-01T00:00:00Z',
+                tag_name: tag, draft: outcome === 'draft', prerelease: outcome === 'prerelease', published_at: '2026-11-01T00:00:00Z',
                 assets: [{ name, state: 'uploaded', digest: `sha256:${outcome === 'mismatch' ? '0'.repeat(64) : digest}` }],
             };
         };

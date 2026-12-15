@@ -111,6 +111,9 @@ npm run dev
 | --- | --- |
 | `npm run dev` | Start the desktop app. |
 | `npm run build` | Build the desktop package locally. |
+| `npm run cleanup` | Remove generated files. [Preview and release safeguards](docs/CLEANUP.md) |
+| `npm run cleanup -- --dry-run` | Preview removals and file sizes. |
+| `npm run cleanup -- --help` | Show cleanup options. |
 | `npm run build:check` | Compile and link the native app without creating installers. |
 | `npm run check:versions` | Check app versions and lockfiles without changing them. |
 | `npm run check:syntax` | Parse tracked JavaScript files without changing them. |

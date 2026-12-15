@@ -119,11 +119,11 @@ function planOldDmgs(directory, bundles, getRelease) {
                 try { remote = getRelease(`v${version}`, directory); }
                 catch { unavailable = true; throw new Error('GitHub verification unavailable; DMG retained.'); }
                 const asset = remote?.assets?.find(asset => asset.name === name);
-                if (remote?.tag_name !== `v${version}` || remote.draft !== false || !remote.published_at
+                if (remote?.tag_name !== `v${version}` || remote.draft !== false || remote.prerelease !== false || !remote.published_at
                     || asset?.state !== 'uploaded' || asset.digest !== `sha256:${sha256(filename)}`) {
                     throw new Error('No published GitHub DMG with a matching SHA-256 digest.');
                 }
-                entries.push({ path: relative, bytes: sizeOf(filename) });
+                entries.push({ path: relative, bytes: sizeOf(filename), digest: asset.digest });
             } catch (error) { preserved.push({ path: relative, reason: error.message }); }
         }
     }
@@ -162,7 +162,16 @@ export function cleanupBuildArtifacts({ directory = root, dryRun = false, getRel
             if (parent !== '.') safeTarget(plan.root, parent);
         }
         assertUntracked(plan.root, plan.entries.map(entry => entry.path));
-        for (const entry of plan.entries) rmSync(path.join(plan.root, entry.path), { recursive: true, force: true });
+        for (const entry of plan.entries) {
+            const filename = path.join(plan.root, entry.path);
+            if (entry.digest) {
+                if (!safeTarget(plan.root, entry.path) || !lstatSync(filename).isFile()
+                    || `sha256:${sha256(filename)}` !== entry.digest) {
+                    throw new Error(`DMG changed after verification: ${entry.path}`);
+                }
+                rmSync(filename);
+            } else rmSync(filename, { recursive: true, force: true });
+        }
     }
     return { ...plan, dryRun };
 }
@@ -187,7 +196,7 @@ export function formatCleanupReport(result) {
 export function main(args = process.argv.slice(2)) {
     const options = parseCleanupArgs(args);
     if (options.help) {
-        console.log('Usage: npm run clean -- [--dry-run]\n\nRemove generated Rust builds, sidecars, URL-import resources/downloads, schemas and coverage.\nKeep app bundles and current or unverified DMGs. Older DMGs require a matching published GitHub SHA-256 digest (gh required).\n--dry-run previews paths and sizes without writing files.\nRun only when no development app, build or test is using these files. Successful publishes run cleanup automatically.');
+        console.log('Usage: npm run cleanup -- [--dry-run]\n\nRemove generated Rust builds, sidecars, URL-import resources/downloads, schemas and coverage.\nKeep app bundles and current or unverified DMGs. Older DMGs require a matching published GitHub SHA-256 digest (gh required).\n--dry-run previews paths and sizes without writing files.\nRun only when no development app, build or test is using these files. Successful publishes run cleanup automatically.');
         return;
     }
     console.log(formatCleanupReport(runCleanup(options)));

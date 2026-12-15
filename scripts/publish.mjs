@@ -7,14 +7,14 @@ export async function publishAndCleanup({ publish, cleanup = cleanupBuildArtifac
     await publish();
     try { log(formatCleanupReport(cleanup())); }
     catch (error) {
-        throw new Error(`Publishing succeeded, but local cleanup failed: ${error.message}\nResolve the issue and run npm run clean.`, { cause: error });
+        throw new Error(`Publishing succeeded, but local cleanup failed: ${error.message}\nResolve the issue and run npm run cleanup.`, { cause: error });
     }
 }
 
 export async function main(args = process.argv.slice(2)) {
     if (args.length) {
         if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
-            console.log('Usage: npm run publish\n\nBuild, sign, publish the GitHub release and update the Homebrew tap, then clean generated caches.\nFailed publishes retain build artifacts. Preview cleanup with npm run clean -- --dry-run.');
+            console.log('Usage: npm run publish\n\nBuild, sign, publish the GitHub release and update the Homebrew tap, then clean generated caches.\nFailed publishes retain build artifacts. Preview cleanup with npm run cleanup -- --dry-run.');
             return;
         }
         throw new Error(`Unknown publish option: ${args.join(' ')}`);
