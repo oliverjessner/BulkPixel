@@ -77,11 +77,6 @@ export default {
     'Watching starts when BulkPixel opens.': 'Die Überwachung beginnt beim Öffnen von BulkPixel.',
     'No images selected': 'Keine Bilder ausgewählt',
     'Add images to begin.': 'Füge Bilder hinzu, um zu beginnen.',
-    Appearance: 'Darstellung',
-    System: 'System',
-    Light: 'Hell',
-    Dark: 'Dunkel',
-    Language: 'Sprache',
     'About BulkPixel': 'Über BulkPixel',
     'Import Images from URLs': 'Bilder über URLs importieren',
     'Paste image or website URLs, one per line. Websites import all images found by Fetchary. Direct image URLs download immediately.':
@@ -113,8 +108,4 @@ export default {
     Timeline: 'Verlauf',
     'First Conversion': 'Erste Konvertierung',
     'Last Conversion': 'Letzte Konvertierung',
-    'Follow macOS or choose a theme.': 'Folge macOS oder wähle ein Design.',
-    'Changes apply immediately.': 'Änderungen gelten sofort.',
-    'This choice only applies until you close BulkPixel. Local storage is unavailable.':
-        'Diese Auswahl gilt nur, bis du BulkPixel schließt. Der lokale Speicher ist nicht verfügbar.',
 };

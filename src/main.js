@@ -84,7 +84,13 @@ let browserImports;
 
 window.addEventListener('DOMContentLoaded', async () => {
     cacheElements();
-    initPreferences({
+    const appInfo = await loadAppInfo();
+    state.appVersion = appInfo.version;
+    const about = createAppAbout({ appInfo, eventApi, invoke });
+    const cleanupPreferences = initPreferences({
+        container: elements.settingsView,
+        appInfo,
+        onAbout: about.show,
         invoke,
         onLanguageChange() {
             // Rephrase an existing warning without validating an untouched form.
@@ -95,8 +101,10 @@ window.addEventListener('DOMContentLoaded', async () => {
     });
     const cleanupDialogs = initDialogs(document);
     window.addEventListener('pagehide', cleanupDialogs, { once: true });
-    const about = createAppAbout({ appApi: window.__TAURI__.app, eventApi, invoke });
-    window.addEventListener('pagehide', () => about.dispose(), { once: true });
+    window.addEventListener('pagehide', () => {
+        about.dispose();
+        cleanupPreferences();
+    }, { once: true });
     bindEvents();
     const cleanupHeader = initAppHeaders(document);
     window.addEventListener('pagehide', cleanupHeader, { once: true });
@@ -128,7 +136,6 @@ window.addEventListener('DOMContentLoaded', async () => {
     window.addEventListener('pagehide', cleanupPresetDropdown, { once: true });
     await bindAppNavigation();
     await about.start().catch(error => console.error('Unable to initialize the About menu:', error));
-    await hydrateAppVersion();
     await bindOpenedFiles();
     await hydrateDefaultOutputDirectory();
     resetPresetFormToCurrentSettings();
@@ -601,13 +608,13 @@ async function openStatistics() {
     }
 }
 
-async function hydrateAppVersion() {
-    try {
-        state.appVersion = await invoke('get_app_version');
-        document.querySelector('#settings-version').textContent = state.appVersion;
-    } catch {
-        state.appVersion = '';
-    }
+async function loadAppInfo() {
+    const { app } = window.__TAURI__;
+    const [appName, version] = await Promise.all([
+        app.getName().catch(() => 'BulkPixel'),
+        app.getVersion().catch(() => invoke('get_app_version')).catch(() => ''),
+    ]);
+    return { appName, version, logo: '/assets/icons/logo.png' };
 }
 
 function renderStatistics() {

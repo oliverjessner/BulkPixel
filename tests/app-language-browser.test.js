@@ -21,7 +21,7 @@ async function closeAbout(page) {
                 dialog.querySelector('[data-oj-dialog-close]').click();
             })
     );
-    assert.ok(await page.evaluate(() => document.activeElement.matches('[data-about-open]')));
+    assert.ok(await page.evaluate(() => document.activeElement.matches('.oj-app-settings button')));
 }
 
 const text = (page, selector) => page.$eval(selector, node => node.textContent.trim());
@@ -34,14 +34,14 @@ test('language changes live across views and dialogs, preserves the batch and su
     const images = await page.$$eval('.preview-card', nodes => nodes.map(node => node.dataset.imageId));
     assert.ok(images.length > 1);
     await navigate(page, 'settings');
-    await page.click('[data-about-open]');
+    await page.click('.oj-app-settings button');
     await page.waitForSelector('.oj-about-modal[open]');
     await closeAbout(page);
-    await page.focus('input[name="language"]:checked');
+    await page.focus('.oj-app-settings .oj-segmented input:checked');
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.$eval('html', node => node.lang), 'de');
-    assert.equal(await text(page, '#app-settings-title'), 'Einstellungen');
-    assert.equal(await text(page, '#language-title'), 'Sprache');
+    assert.equal(await text(page, '.oj-app-settings h1'), 'Einstellungen');
+    assert.equal(await text(page, '.oj-app-settings .oj-app-settings-row h2'), 'Sprache');
     assert.equal(await page.evaluate(() => localStorage.getItem('bulkpixel-language')), 'de');
     const labels = await page.evaluate(
         () => window.__BULKPIXEL_TEST_COMMANDS__.filter(c => c.command === 'set_menu_labels').at(-1).args
@@ -50,10 +50,12 @@ test('language changes live across views and dialogs, preserves the batch and su
         views: ['Konvertieren', 'Vorlagen', 'Überwachte Ordner', 'Einstellungen'],
         about: 'Über BulkPixel',
     });
-    await page.click('[data-about-open]');
+    await page.click('.oj-app-settings button');
     await page.waitForSelector('.oj-about-modal[open]');
     assert.equal(await text(page, '.oj-about-modal [data-oj-dialog-close]'), 'Schließen');
     assert.match(await text(page, '.oj-about-modal'), /Quellcode/);
+    assert.match(await text(page, '.oj-about-modal'), /Konvertiere mehrere Bilder/);
+    assert.deepEqual(await page.$$eval('.oj-about-modal', nodes => nodes.map(node => node.lang)), ['de']);
     await closeAbout(page);
     await navigate(page, 'presets');
     assert.match(await text(page, '#preset-list'), /Breite 1600 px/);
@@ -95,11 +97,11 @@ test('language changes live across views and dialogs, preserves the batch and su
     );
     await navigate(page, 'settings');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await page.click('input[value="en"] + span');
+    await page.click('.oj-app-settings input[value="en"] + span');
     assert.equal(await text(page, '#preset-select-label'), 'Custom');
     assert.match(await text(page, '#preset-list'), /Width 1600 px/);
     await emitAppEvent(page, 'navigate-view', 'convert');
-    assert.equal(await text(page, '#app-settings-title'), 'Settings');
+    assert.equal(await text(page, '.oj-app-settings h1'), 'Settings');
     await emitAppEvent(page, 'navigate-view', 'settings');
     assert.equal(await page.$eval('#settings-view', node => node.hidden), false);
 });
@@ -115,14 +117,51 @@ test('unavailable storage keeps both settings usable and reports the temporary c
         },
     });
     await navigate(page, 'settings');
-    await page.click('input[value="de"] + span');
-    await page.click('input[value="dark"] + span');
+    await page.click('.oj-app-settings input[value="de"] + span');
+    await page.click('.oj-app-settings input[value="dark"] + span');
     assert.equal(await page.$eval('html', node => node.dataset.ojTheme), 'dark');
-    assert.equal(await page.$eval('#preference-error', node => node.hidden), false);
-    assert.match(await text(page, '#preference-error'), /lokale Speicher/);
+    assert.equal(await page.$eval('.oj-app-settings [role="status"]', node => node.hidden), false);
+    assert.match(await text(page, '.oj-app-settings [role="status"]'), /nur für diese Sitzung/);
     await navigate(page, 'convert');
     assert.equal(await text(page, '#status-text'), 'Keine Bilder ausgewählt');
     await navigate(page, 'settings');
-    await page.click('input[value="system"] + span');
+    await page.click('.oj-app-settings input[value="system"] + span');
     assert.equal(await page.$eval('html', node => node.dataset.ojTheme), 'light');
+});
+
+test('existing BulkPixel preferences win at startup and changes stay isolated to their original keys', async t => {
+    const { page } = await appBrowser(t, {
+        initialize: () => {
+            localStorage.setItem('bulkpixel-language', 'de');
+            localStorage.setItem('bulkpixel-theme', 'dark');
+            localStorage.setItem('oj-language', 'en');
+            localStorage.setItem('oj-theme', 'system');
+        },
+    });
+    assert.equal(await text(page, '#status-text'), 'Keine Bilder ausgewählt');
+    assert.equal(await page.$eval('html', node => node.lang), 'de');
+    assert.equal(await page.$eval('html', node => node.dataset.ojTheme), 'dark');
+    await navigate(page, 'settings');
+    const settings = await page.$('#settings-view > .oj-app-settings');
+    assert.equal(await settings.evaluate(node => node.lang), 'de');
+    assert.deepEqual(await settings.$$eval('input:checked', inputs => inputs.map(input => input.value)), ['dark', 'de']);
+    const menuLanguages = () => page.evaluate(() => window.__BULKPIXEL_TEST_COMMANDS__
+        .filter(call => call.command === 'set_menu_labels').map(call => call.args.views.at(-1)));
+    assert.deepEqual(await menuLanguages(), ['Einstellungen']);
+    await page.evaluate(() => {
+        window.languageChanges = [];
+        document.addEventListener('oj:languagechange', event => window.languageChanges.push(event.detail.language));
+    });
+    await page.click('.oj-app-settings input[value="light"] + span');
+    await page.click('.oj-app-settings input[value="en"] + span');
+    await page.click('.oj-app-settings input[value="de"] + span');
+    assert.deepEqual(await page.evaluate(() => window.languageChanges), ['en', 'de']);
+    assert.deepEqual(await menuLanguages(), ['Einstellungen', 'Settings', 'Einstellungen']);
+    assert.deepEqual(await page.evaluate(() => [
+        localStorage.getItem('bulkpixel-language'), localStorage.getItem('bulkpixel-theme'),
+        localStorage.getItem('oj-language'), localStorage.getItem('oj-theme'),
+    ]), ['de', 'light', 'en', 'system']);
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await settings.evaluate(node => node.dispatchEvent(new CustomEvent('oj:languagechange', { detail: { language: 'en' } })));
+    assert.equal(await page.$eval('html', node => node.lang), 'de', 'disposed settings must not change the app');
 });
