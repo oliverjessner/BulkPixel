@@ -43,10 +43,15 @@ function safeTarget(directory, relative) {
     for (const [index, part] of parts.entries()) {
         current = path.join(current, part);
         let stat;
-        try { stat = lstatSync(current); }
-        catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+        try {
+            stat = lstatSync(current);
+        } catch (error) {
+            if (error.code === 'ENOENT') return null;
+            throw error;
+        }
         if (stat.isSymbolicLink()) throw new Error(`Refusing cleanup through a symlink: ${relative}`);
-        if (index < parts.length - 1 && !stat.isDirectory()) throw new Error(`Cleanup parent is not a directory: ${relative}`);
+        if (index < parts.length - 1 && !stat.isDirectory())
+            throw new Error(`Cleanup parent is not a directory: ${relative}`);
     }
     return current;
 }
@@ -66,18 +71,28 @@ function sha256(filename) {
         let bytes;
         while ((bytes = readSync(fd, buffer, 0, buffer.length, null)) > 0) hash.update(buffer.subarray(0, bytes));
         return hash.digest('hex');
-    } finally { closeSync(fd); }
+    } finally {
+        closeSync(fd);
+    }
 }
 
 function githubRelease(tag, directory) {
-    return JSON.parse(execFileSync('gh', ['api', '--hostname', 'github.com', `repos/oliverjessner/BulkPixel/releases/tags/${tag}`], {
-        cwd: directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, maxBuffer: 8 * 1024 ** 2,
-    }));
+    return JSON.parse(
+        execFileSync('gh', ['api', '--hostname', 'github.com', `repos/oliverjessner/BulkPixel/releases/tags/${tag}`], {
+            cwd: directory,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 30_000,
+            maxBuffer: 8 * 1024 ** 2,
+        })
+    );
 }
 
 function olderThan(version, current) {
-    const parts = value => /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value) ? value.split('.').map(BigInt) : null;
-    const left = parts(version), right = parts(current);
+    const parts = value =>
+        /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value) ? value.split('.').map(BigInt) : null;
+    const left = parts(version),
+        right = parts(current);
     if (!left || !right) return false;
     for (let i = 0; i < 3; i++) if (left[i] !== right[i]) return left[i] < right[i];
     return false;
@@ -93,14 +108,16 @@ function splitTarget(directory, relative) {
         const child = `${relative}/${name}`;
         // rm removes internal symlinks themselves without following them.
         return lstatSync(path.join(directory, child)).isSymbolicLink()
-            ? { paths: [child], bundles: [] } : splitTarget(directory, child);
+            ? { paths: [child], bundles: [] }
+            : splitTarget(directory, child);
     });
     const bundles = children.flatMap(child => child.bundles);
     return { paths: bundles.length ? children.flatMap(child => child.paths) : [relative], bundles };
 }
 
 function planOldDmgs(directory, bundles, getRelease) {
-    const entries = [], preserved = [];
+    const entries = [],
+        preserved = [];
     const { version: current } = JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8'));
     let unavailable = false;
     for (const bundle of bundles) {
@@ -116,15 +133,27 @@ function planOldDmgs(directory, bundles, getRelease) {
             try {
                 if (unavailable) throw new Error('GitHub verification unavailable.');
                 let remote;
-                try { remote = getRelease(`v${version}`, directory); }
-                catch { unavailable = true; throw new Error('GitHub verification unavailable; DMG retained.'); }
+                try {
+                    remote = getRelease(`v${version}`, directory);
+                } catch {
+                    unavailable = true;
+                    throw new Error('GitHub verification unavailable; DMG retained.');
+                }
                 const asset = remote?.assets?.find(asset => asset.name === name);
-                if (remote?.tag_name !== `v${version}` || remote.draft !== false || remote.prerelease !== false || !remote.published_at
-                    || asset?.state !== 'uploaded' || asset.digest !== `sha256:${sha256(filename)}`) {
+                if (
+                    remote?.tag_name !== `v${version}` ||
+                    remote.draft !== false ||
+                    remote.prerelease !== false ||
+                    !remote.published_at ||
+                    asset?.state !== 'uploaded' ||
+                    asset.digest !== `sha256:${sha256(filename)}`
+                ) {
                     throw new Error('No published GitHub DMG with a matching SHA-256 digest.');
                 }
                 entries.push({ path: relative, bytes: sizeOf(filename), digest: asset.digest });
-            } catch (error) { preserved.push({ path: relative, reason: error.message }); }
+            } catch (error) {
+                preserved.push({ path: relative, reason: error.message });
+            }
         }
     }
     return { entries, preserved };
@@ -133,8 +162,12 @@ function planOldDmgs(directory, bundles, getRelease) {
 function assertUntracked(directory, paths) {
     if (!paths.length) return;
     const tracked = execFileSync('git', ['--literal-pathspecs', 'ls-files', '-z', '--', ...paths], {
-        cwd: directory, encoding: 'utf8', maxBuffer: 8 * 1024 ** 2,
-    }).split('\0').filter(Boolean);
+        cwd: directory,
+        encoding: 'utf8',
+        maxBuffer: 8 * 1024 ** 2,
+    })
+        .split('\0')
+        .filter(Boolean);
     if (tracked.length) throw new Error(`Refusing to remove tracked files: ${tracked.join(', ')}`);
 }
 
@@ -143,13 +176,22 @@ export function planCleanup(directory = root, { getRelease = githubRelease } = {
     // Validate every allowlisted root before planning or deleting anything.
     const available = cleanupPaths.filter(relative => safeTarget(absolute, relative));
     const target = available.includes('src-tauri/target')
-        ? splitTarget(absolute, 'src-tauri/target') : { paths: [], bundles: [] };
+        ? splitTarget(absolute, 'src-tauri/target')
+        : { paths: [], bundles: [] };
     const releases = planOldDmgs(absolute, target.bundles, getRelease);
     const paths = [...target.paths, ...available.filter(relative => relative !== 'src-tauri/target')];
     const entries = paths.map(relative => ({ path: relative, bytes: sizeOf(path.join(absolute, relative)) }));
     entries.push(...releases.entries);
-    assertUntracked(absolute, entries.map(entry => entry.path));
-    return { root: absolute, entries, preserved: releases.preserved, bytes: entries.reduce((bytes, entry) => bytes + entry.bytes, 0) };
+    assertUntracked(
+        absolute,
+        entries.map(entry => entry.path)
+    );
+    return {
+        root: absolute,
+        entries,
+        preserved: releases.preserved,
+        bytes: entries.reduce((bytes, entry) => bytes + entry.bytes, 0),
+    };
 }
 
 export function cleanupBuildArtifacts({ directory = root, dryRun = false, getRelease = githubRelease } = {}) {
@@ -161,12 +203,18 @@ export function cleanupBuildArtifacts({ directory = root, dryRun = false, getRel
             const parent = path.posix.dirname(entry.path);
             if (parent !== '.') safeTarget(plan.root, parent);
         }
-        assertUntracked(plan.root, plan.entries.map(entry => entry.path));
+        assertUntracked(
+            plan.root,
+            plan.entries.map(entry => entry.path)
+        );
         for (const entry of plan.entries) {
             const filename = path.join(plan.root, entry.path);
             if (entry.digest) {
-                if (!safeTarget(plan.root, entry.path) || !lstatSync(filename).isFile()
-                    || `sha256:${sha256(filename)}` !== entry.digest) {
+                if (
+                    !safeTarget(plan.root, entry.path) ||
+                    !lstatSync(filename).isFile() ||
+                    `sha256:${sha256(filename)}` !== entry.digest
+                ) {
                     throw new Error(`DMG changed after verification: ${entry.path}`);
                 }
                 rmSync(filename);
@@ -180,8 +228,11 @@ export function runCleanup({ directory = root, dryRun = false, getRelease = gith
     if (dryRun) return cleanupBuildArtifacts({ directory, dryRun, getRelease });
     const absolute = projectRoot(directory);
     const unlock = acquirePublishLock(absolute);
-    try { return cleanupBuildArtifacts({ directory: absolute, getRelease }); }
-    finally { unlock(); }
+    try {
+        return cleanupBuildArtifacts({ directory: absolute, getRelease });
+    } finally {
+        unlock();
+    }
 }
 
 export function formatCleanupReport(result) {
@@ -196,13 +247,19 @@ export function formatCleanupReport(result) {
 export function main(args = process.argv.slice(2)) {
     const options = parseCleanupArgs(args);
     if (options.help) {
-        console.log('Usage: npm run cleanup -- [--dry-run]\n\nRemove generated Rust builds, sidecars, URL-import resources/downloads, schemas and coverage.\nKeep app bundles and current or unverified DMGs. Older DMGs require a matching published GitHub SHA-256 digest (gh required).\n--dry-run previews paths and sizes without writing files.\nRun only when no development app, build or test is using these files. Successful publishes run cleanup automatically.');
+        console.log(
+            'Usage: npm run cleanup -- [--dry-run]\n\nRemove generated Rust builds, sidecars, URL-import resources/downloads, schemas and coverage.\nKeep app bundles and current or unverified DMGs. Older DMGs require a matching published GitHub SHA-256 digest (gh required).\n--dry-run previews paths and sizes without writing files.\nRun only when no development app, build or test is using these files. Successful publishes run cleanup automatically.'
+        );
         return;
     }
     console.log(formatCleanupReport(runCleanup(options)));
 }
 
 if (import.meta.main) {
-    try { main(); }
-    catch (error) { console.error(error.message); process.exitCode = 1; }
+    try {
+        main();
+    } catch (error) {
+        console.error(error.message);
+        process.exitCode = 1;
+    }
 }

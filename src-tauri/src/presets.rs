@@ -214,7 +214,7 @@ fn save_preset_with_connection(
                 return Err(PresetError::Validation("Preset not found.".into()));
             }
 
-            get_preset(&connection, id)
+            get_preset(connection, id)
         }
         None => {
             connection.execute(
@@ -236,7 +236,7 @@ fn save_preset_with_connection(
                 ],
             )?;
 
-            get_preset(&connection, connection.last_insert_rowid())
+            get_preset(connection, connection.last_insert_rowid())
         }
     }
 }

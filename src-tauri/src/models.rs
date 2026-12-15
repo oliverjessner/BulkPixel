@@ -41,18 +41,13 @@ impl ExportFormat {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CollisionMode {
+    #[default]
     Rename,
     Error,
     Overwrite,
-}
-
-impl Default for CollisionMode {
-    fn default() -> Self {
-        Self::Rename
-    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

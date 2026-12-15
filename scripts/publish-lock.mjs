@@ -7,7 +7,8 @@ export const lockName = '.bulkpixel-publish.lock';
 
 export function acquirePublishLock(root) {
     const tracked = execFileSync('git', ['--literal-pathspecs', 'ls-files', '-z', '--', lockName], {
-        cwd: root, encoding: 'utf8',
+        cwd: root,
+        encoding: 'utf8',
     });
     if (tracked) throw new Error('Refusing a tracked publish lock.');
     const directory = path.join(root, lockName);
@@ -28,7 +29,9 @@ export function acquirePublishLock(root) {
             throw error;
         }
         if (entries.length !== 1 || !/^[1-9]\d*\.pid$/.test(entries[0])) {
-            throw new Error('A publish or cleanup is starting, or its lock is incomplete. Check running processes before removing the lock.');
+            throw new Error(
+                'A publish or cleanup is starting, or its lock is incomplete. Check running processes before removing the lock.'
+            );
         }
         const previousOwner = path.join(directory, entries[0]);
         if (!lstatSync(previousOwner).isFile()) throw new Error('Refusing an unexpected publish lock owner.');
@@ -59,7 +62,11 @@ export function acquirePublishLock(root) {
     let released = false;
     return () => {
         if (released) return;
-        if (lstatSync(directory).isSymbolicLink() || !lstatSync(owner).isFile() || readFileSync(owner, 'utf8') !== token) {
+        if (
+            lstatSync(directory).isSymbolicLink() ||
+            !lstatSync(owner).isFile() ||
+            readFileSync(owner, 'utf8') !== token
+        ) {
             throw new Error('The publish lock owner changed; refusing to remove it.');
         }
         unlinkSync(owner);

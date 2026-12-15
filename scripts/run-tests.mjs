@@ -6,7 +6,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const [mode, ...extra] = process.argv.slice(2);
 
 try {
-    if (extra.length || !['unit', 'ui', 'install'].includes(mode)) throw new Error('Usage: node scripts/run-tests.mjs unit|ui|install');
+    if (extra.length || !['unit', 'ui', 'install'].includes(mode))
+        throw new Error('Usage: node scripts/run-tests.mjs unit|ui|install');
     if (mode === 'install') {
         const { installChrome } = await import('./ui-browser.mjs');
         await installChrome();

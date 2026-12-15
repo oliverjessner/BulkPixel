@@ -12,8 +12,21 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, '..');
 export const SCREENSHOT_DIR = path.join(ROOT_DIR, 'src', 'assets', 'mockups');
 const IMAGE_EXTENSIONS = new Set([
-    '.avif', '.bmp', '.gif', '.heic', '.heif', '.ico', '.jpeg', '.jpg',
-    '.jp2', '.jxl', '.png', '.svg', '.tif', '.tiff', '.webp',
+    '.avif',
+    '.bmp',
+    '.gif',
+    '.heic',
+    '.heif',
+    '.ico',
+    '.jpeg',
+    '.jpg',
+    '.jp2',
+    '.jxl',
+    '.png',
+    '.svg',
+    '.tif',
+    '.tiff',
+    '.webp',
 ]);
 const VIEWPORT = { width: 1920, height: 1080 };
 export const FIXTURE_NAMES = Object.freeze([
@@ -50,9 +63,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 }
 
 async function main() {
+    if (process.argv.includes('--list')) {
+        for (const { scenario, filename } of SCREENSHOT_SPECS) console.log(scenario, 'src/assets/mockups/' + filename);
+        return;
+    }
     const fixtures = buildFixtureData();
     const websiteImport = readWebsiteImportFixture();
-    const chromePath = findChromeExecutable();
+    const { requireChromeExecutable } = await import('./ui-browser.mjs');
+    const chromePath = requireChromeExecutable();
     await clearMockupImages();
 
     server = await startStaticServer();
@@ -95,9 +113,11 @@ async function main() {
 export async function clearMockupImages(directory = SCREENSHOT_DIR) {
     await fs.promises.mkdir(directory, { recursive: true });
     const entries = await fs.promises.readdir(directory, { withFileTypes: true });
-    await Promise.all(entries
-        .filter(entry => entry.isFile() && IMAGE_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
-        .map(entry => fs.promises.unlink(path.join(directory, entry.name))));
+    await Promise.all(
+        entries
+            .filter(entry => entry.isFile() && IMAGE_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
+            .map(entry => fs.promises.unlink(path.join(directory, entry.name)))
+    );
 }
 
 export function buildFixtureData() {
@@ -152,7 +172,7 @@ async function resolveStaticPath(requestPath) {
 
     for (const candidate of candidates) {
         const isAllowed = allowedRoots.some(
-            allowedRoot => candidate === allowedRoot || candidate.startsWith(`${allowedRoot}${path.sep}`),
+            allowedRoot => candidate === allowedRoot || candidate.startsWith(`${allowedRoot}${path.sep}`)
         );
         if (!isAllowed) {
             continue;
@@ -193,20 +213,6 @@ function mimeTypeFor(filePath) {
     }
 }
 
-function findChromeExecutable() {
-    const candidates = [
-        process.env.CHROME_PATH,
-        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-        '/Applications/Chromium.app/Contents/MacOS/Chromium',
-        '/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary',
-    ].filter(Boolean);
-    const executable = candidates.find(candidate => fs.existsSync(candidate));
-    if (!executable) {
-        throw new Error('Chrome was not found. Set CHROME_PATH to a Chrome or Chromium executable.');
-    }
-    return executable;
-}
-
 function reservePort() {
     return new Promise((resolve, reject) => {
         const portServer = net.createServer();
@@ -232,7 +238,7 @@ function startChrome(executable, debugPort, profileDirectory) {
             `--window-size=${VIEWPORT.width},${VIEWPORT.height}`,
             'about:blank',
         ],
-        { stdio: ['ignore', 'pipe', 'pipe'] },
+        { stdio: ['ignore', 'pipe', 'pipe'] }
     );
     child.stderr.setEncoding('utf8');
     child.stdout.setEncoding('utf8');
@@ -336,17 +342,26 @@ async function waitForScenario(cdp, scenario) {
         const fixture = readWebsiteImportFixture();
         const imageCount = fixture.response.items.filter(item => item.image).length;
         await waitForExpression(cdp, `document.querySelector('[data-add-from-url]')`);
-        await evaluate(cdp, `(() => {
+        await evaluate(
+            cdp,
+            `(() => {
             document.querySelector('[data-add-from-url]').click();
             const input = document.querySelector('#url-import-input');
             input.value = ${JSON.stringify(fixture.sourceUrl)};
             input.dispatchEvent(new Event('input', { bubbles: true }));
             document.querySelector('#url-import-submit').click();
-        })()`);
-        await waitForExpression(cdp, `document.querySelectorAll('.preview-card').length === ${imageCount} && !document.querySelector('#url-import-summary').hidden`);
-        await evaluate(cdp, `(() => {
+        })()`
+        );
+        await waitForExpression(
+            cdp,
+            `document.querySelectorAll('.preview-card').length === ${imageCount} && !document.querySelector('#url-import-summary').hidden`
+        );
+        await evaluate(
+            cdp,
+            `(() => {
             if (document.querySelector('#url-import-dialog').open) document.querySelector('#url-import-cancel').click();
-        })()`);
+        })()`
+        );
         await waitForExpression(cdp, `!document.querySelector('#url-import-dialog').open`);
         return;
     }
@@ -375,7 +390,7 @@ async function waitForScenario(cdp, scenario) {
         await evaluate(cdp, `document.querySelector('#statistics-trigger').click()`);
         await waitForExpression(
             cdp,
-            `document.querySelector('#statistics-dialog').open && !document.querySelector('#statistics-content').hidden`,
+            `document.querySelector('#statistics-dialog').open && !document.querySelector('#statistics-content').hidden`
         );
         return;
     }
@@ -384,7 +399,7 @@ async function waitForScenario(cdp, scenario) {
         await evaluate(cdp, `document.querySelector('.image-info-button').click()`);
         await waitForExpression(
             cdp,
-            `!document.querySelector('#image-inspector').hidden && document.querySelectorAll('.image-inspector-section').length >= 4`,
+            `!document.querySelector('#image-inspector').hidden && document.querySelectorAll('.image-inspector-section').length >= 4`
         );
     }
 }
@@ -405,7 +420,7 @@ async function waitForExpression(cdp, expression, timeoutMs = 10_000) {
         text: document.body?.innerText?.slice(0, 1200) ?? '',
         cards: document.querySelectorAll('.preview-card').length,
         status: document.querySelector('#status-text')?.textContent ?? '',
-    })`,
+    })`
     );
     throw new Error(`Timed out waiting for: ${expression}\n${JSON.stringify(pageState, null, 2)}`);
 }

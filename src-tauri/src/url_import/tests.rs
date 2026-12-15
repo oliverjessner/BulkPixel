@@ -606,7 +606,7 @@ async fn cancel_stops_pending_requests_removes_partial_files_and_keeps_ready_ima
     let ready = response.items[0].image.as_ref().unwrap();
     assert!(Path::new(&ready.path).exists());
     assert_eq!(fs::read_dir(store.directory.path()).unwrap().count(), 2);
-    store.release(&[ready.path.clone()]);
+    store.release(std::slice::from_ref(&ready.path));
     assert_no_downloads(&store);
 }
 

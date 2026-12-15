@@ -12,17 +12,16 @@ if (typeof version !== 'string' || version.trim() === '') {
     throw new Error(`${packageJsonPath} does not contain a valid version`);
 }
 
+const lockPath = 'package-lock.json';
+const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+if (!lock.packages?.['']) throw new Error('Missing npm root package');
+if (lock.version !== version || lock.packages[''].version !== version) {
+    lock.version = lock.packages[''].version = version;
+    fs.writeFileSync(lockPath, JSON.stringify(lock, null, 4) + '\n');
+}
 updateJsonVersion(tauriConfigPath, version);
-updateTextVersion(
-    cargoManifestPath,
-    /(\[package\][\s\S]*?^version\s*=\s*")[^"]*(")/m,
-    version,
-);
-updateTextVersion(
-    cargoLockPath,
-    /(\[\[package\]\]\r?\nname = "bulkpixel"\r?\nversion = ")[^"]*(")/,
-    version,
-);
+updateTextVersion(cargoManifestPath, /(\[package\][\s\S]*?^version\s*=\s*")[^"]*(")/m, version);
+updateTextVersion(cargoLockPath, /(\[\[package\]\]\r?\nname = "bulkpixel"\r?\nversion = ")[^"]*(")/, version);
 
 function updateJsonVersion(path, nextVersion) {
     const source = fs.readFileSync(path, 'utf8');
@@ -32,7 +31,7 @@ function updateJsonVersion(path, nextVersion) {
         return;
     }
 
-    updateTextVersion(path, /(\"version\"\s*:\s*\")[^"]*(")/, nextVersion, source);
+    updateTextVersion(path, /("version"\s*:\s*")[^"]*(")/, nextVersion, source);
 }
 
 function updateTextVersion(path, pattern, nextVersion, existingSource) {

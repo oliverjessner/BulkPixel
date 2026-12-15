@@ -279,7 +279,7 @@ fn describe_color_type(
     let bit_depth = channels.and_then(|channel_count| {
         let bits_per_pixel = color_type.bits_per_pixel();
         let channel_count = u16::from(channel_count);
-        (channel_count > 0 && bits_per_pixel % channel_count == 0)
+        (channel_count > 0 && bits_per_pixel.is_multiple_of(channel_count))
             .then_some((bits_per_pixel / channel_count) as u8)
     });
 

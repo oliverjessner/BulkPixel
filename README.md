@@ -117,7 +117,7 @@ npm run dev
 | `npm run build:check` | Compile and link the native app without creating installers. |
 | `npm run check:versions` | Check app versions and lockfiles without changing them. |
 | `npm run check:syntax` | Parse tracked JavaScript files without changing them. |
-| `npm run check:static` | Run version and syntax checks. |
+| `npm run check:static` | Check versions, syntax, lint and formatting for JavaScript and Rust. |
 | `npm run test:unit` | Run Node.js tests, excluding browser suites. |
 | `npm run test:rust` | Run Rust tests with the Cargo lockfile enforced. |
 | `npm test` | Run Node.js and Rust tests. |
@@ -126,7 +126,18 @@ npm run dev
 | `npm run check:fast` | Run static checks and Node.js tests. |
 | `npm run check` | Run static checks, Node.js tests, Rust tests and browser suites. |
 
-Browser tests run the actual frontend with mocked Tauri APIs and fixture data. They require Chrome; use `npm run test:ui:install` or set `CHROME_PATH` to an executable Chrome/Chromium browser. Linux installations also need Chrome's system libraries. There is no separate browser development mode; `npm run dev` starts Tauri. The quality workflow runs static checks and Node.js tests on Linux, and browser suites, native tests and compilation on macOS, without publishing a release.
+The shared template commands include these maintenance tasks.
+
+- `npm run lint` and `npm run format:check` check JavaScript and Rust. Use `npm run format` to apply formatting.
+- `npm run sync:version`, `npm run sync:design-system` and `npm run sync:icons` synchronize project resources.
+- `npm run screenshots:install` prepares the browser. `npm run screenshots:list` lists the planned captures without changing images.
+- `npm run cleanup:dry-run` previews removals. `npm run clean` is an alias for `npm run cleanup`.
+- `npm run test:publish` runs release regression tests. `npm run publish:dry-run` shows the local release plan without building or uploading.
+- `npm run publish:resume` and `npm run publish:brew` only retry the Homebrew step for an existing GitHub release. Both can push to the tap.
+
+Use `npm run --silent mcp` for stdio. The MCP server exposes only the version and aggregate statistics. Statistics require a native build or an installed app. Run `npm run cli -- --help` for native commands. Prettier covers the npm manifest, ESLint config, command tests and scripts with the `.mjs` extension.
+
+Browser tests run the actual frontend with mocked Tauri APIs and fixture data. They require Chrome; use `npm run test:ui:install` or set `CHROME_PATH` to an executable Chrome/Chromium browser. Linux installations also need Chrome's system libraries. Use `npm run dev:web` for a local frontend preview without native Tauri APIs. The quality workflow runs JavaScript checks and Node.js tests on Linux, and native checks, browser suites, native tests and compilation on macOS, without publishing a release.
 
 ## Changelog
 

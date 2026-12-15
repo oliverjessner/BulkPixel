@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { cleanupBuildArtifacts, cleanupPaths, formatCleanupReport, parseCleanupArgs, planCleanup, runCleanup } from '../scripts/cleanup.mjs';
+import { cleanupPaths, formatCleanupReport, parseCleanupArgs, planCleanup, runCleanup } from '../scripts/cleanup.mjs';
 import { acquirePublishLock, lockName } from '../scripts/publish-lock.mjs';
 import { publishAndCleanup } from '../scripts/publish.mjs';
 

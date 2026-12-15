@@ -25,7 +25,8 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npm run check:fast
+      - run: npm run check:js
+      - run: npm run test:unit
 
   native:
     name: macOS browser, Rust tests and compile
@@ -42,5 +43,7 @@ jobs:
       - run: npm ci
       - run: npm run test:ui:install
       - run: npm run test:ui
+      - run: npm run format:check:rust
+      - run: npm run lint:rust
       - run: npm run test:rust
       - run: npm run build:check

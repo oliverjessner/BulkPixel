@@ -748,7 +748,7 @@ function buildMagicDirectoryCard(directory, presets) {
     const overwriteLabel = document.createElement('dt');
     overwriteLabel.textContent = 'Overwrite';
     const overwrite = document.createElement('dd');
-    overwrite.textContent = Boolean(directory.overwrite) ? 'Enabled' : 'Disabled';
+    overwrite.textContent = directory.overwrite ? 'Enabled' : 'Disabled';
 
     const presetsLabel = document.createElement('dt');
     presetsLabel.textContent = 'Presets';
