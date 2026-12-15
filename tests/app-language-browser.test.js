@@ -120,6 +120,9 @@ test('unavailable storage keeps both settings usable and reports the temporary c
     assert.equal(await page.$eval('html', node => node.dataset.ojTheme), 'dark');
     assert.equal(await page.$eval('#preference-error', node => node.hidden), false);
     assert.match(await text(page, '#preference-error'), /lokale Speicher/);
+    await navigate(page, 'convert');
+    assert.equal(await text(page, '#status-text'), 'Keine Bilder ausgewählt');
+    await navigate(page, 'settings');
     await page.click('input[value="system"] + span');
     assert.equal(await page.$eval('html', node => node.dataset.ojTheme), 'light');
 });

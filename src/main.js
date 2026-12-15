@@ -84,11 +84,15 @@ let browserImports;
 
 window.addEventListener('DOMContentLoaded', async () => {
     cacheElements();
-    initPreferences({ invoke, onLanguageChange() {
-        validateState();
-        renderStatistics();
-        render();
-    } });
+    initPreferences({
+        invoke,
+        onLanguageChange() {
+            // Rephrase an existing warning without validating an untouched form.
+            if (state.validationMessage) validateState();
+            renderStatistics();
+            render();
+        },
+    });
     const cleanupDialogs = initDialogs(document);
     window.addEventListener('pagehide', cleanupDialogs, { once: true });
     const about = createAppAbout({ appApi: window.__TAURI__.app, eventApi, invoke });
