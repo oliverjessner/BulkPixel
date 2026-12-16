@@ -12,7 +12,7 @@ All image conversion runs locally on your Mac.
 
 ![BulkPixel main view with five images queued and export, resize, quality and filename settings](src/assets/mockups/bulkpixel.webp)
 
-Drop images from Finder into the queue or import them from a website. Choose an export format, size and output folder, then convert the batch in one step. Save settings as a preset to prepare the next batch the same way.
+Drag images from Finder, choose **Open With → BulkPixel** or import images from a website. Choose an export format, size and output folder, then convert the batch in one step. Save settings as a preset to prepare the next batch the same way.
 
 ## What it does
 
@@ -46,7 +46,7 @@ If macOS cannot verify the developer on first launch, follow [Apple's instructio
 
 ## CLI
 
-Homebrew also installs the `bulkpixel` command for batch conversion, preset and Watched Folder management, and statistics.
+Homebrew also installs the `bulkpixel` command. Use it to convert batches and manage presets and Watched Folders. The CLI and desktop app share presets, Watched Folder rules and statistics.
 
 ```sh
 bulkpixel convert \
@@ -55,17 +55,23 @@ bulkpixel convert \
   --format webp --width 1200 --quality 85
 ```
 
+Pass multiple preset names to `--preset` to export several versions of each image in one run. Give each preset a unique prefix or postfix.
+
 See the [CLI documentation](docs/CLI.md) for all commands and options.
 
 ## Import from websites and your browser
 
-Use **Add from URL** to paste image or website URLs and load their images into the queue, with progress, cancellation and retry for failed downloads. The bundled extension adds **Send to BulkPixel** to image context menus in Chrome, Chromium, Brave and Edge; follow the [browser setup guide](docs/BROWSER.md) to connect it.
+Choose **Add from URL** or press ⌘V outside a text field to paste image or website URLs. Track download progress, cancel the import or retry failed downloads.
+
+The bundled extension adds **Send to BulkPixel** to image context menus in Chrome, Chromium, Brave and Edge. Follow the [browser setup guide](docs/BROWSER.md) to connect it.
 
 ![BulkPixel with 20 images imported from the oliverjessner.at homepage](src/assets/mockups/screenshot_download_whole_page.webp)
 
 ## Inspect images before exporting
 
 Open **Image Info** for a loaded image to check its dimensions, format, color information and available embedded metadata. Browse the images in your queue without leaving the conversion view.
+
+Search EXIF, IPTC and XMP metadata and switch between readable labels and raw field names. The **Privacy** section flags GPS coordinates, device serial numbers, camera models and other personal details it finds.
 
 ![BulkPixel Image Info panel showing dimensions, color details and metadata beside the image queue](src/assets/mockups/image_inspector.webp)
 
@@ -83,6 +89,8 @@ Save the format, size, quality, filename settings and output folder together, th
 
 Choose a folder, input formats and one or more presets to convert matching files as they arrive while BulkPixel is running. Each rule lets you enable or disable automatic conversion and choose whether existing output files can be overwritten.
 
+Chain up to eight rules by saving one rule’s output in another Watched Folder. BulkPixel stops the chain before a rule repeats.
+
 ![BulkPixel Watched Folders with input format filters, preset selection and overwrite controls](src/assets/mockups/watched_folders_directory.webp)
 
 ## Language and appearance
@@ -90,6 +98,8 @@ Choose a folder, input formats and one or more presets to convert matching files
 Open **Settings** (⌘,) to switch between English and German or choose **System**, **Light** or **Dark**. BulkPixel remembers both choices locally. You can change them without reloading your images. English and the system appearance are the defaults.
 
 ## Review conversion savings
+
+Compare each image’s dimensions and file size before and after conversion. BulkPixel shows the percentage change in file size for each image and the whole batch. Click **Show in Finder** to open the output folder.
 
 Click the BulkPixel logo in the header to see conversion totals, storage savings, processing time and activity dates. The same statistics are available in Terminal with `bulkpixel stats`.
 
