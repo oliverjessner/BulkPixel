@@ -49,6 +49,15 @@ export const SCREENSHOT_SPECS = Object.freeze([
     { scenario: 'inspector', filename: 'image_inspector.webp', format: 'webp' },
     { scenario: 'website-import', filename: 'screenshot_download_whole_page.webp', format: 'webp' },
 ]);
+export const SIDEBAR_SPECS = ['light', 'dark'].flatMap(theme =>
+    ['expanded', 'collapsed'].map(state => ({
+        scenario: 'convert',
+        filename: `bulkpixel-${theme}-${state}.png`,
+        format: 'png',
+        theme,
+        collapsed: state === 'collapsed',
+    }))
+);
 
 let browserProcess;
 let server;
@@ -63,15 +72,18 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 }
 
 async function main() {
+    const sidebar = process.argv.includes('--sidebar');
+    const specs = sidebar ? SIDEBAR_SPECS : SCREENSHOT_SPECS;
+    const directory = sidebar ? path.join(SCRIPT_DIR, 'screenshots/sidebar') : SCREENSHOT_DIR;
     if (process.argv.includes('--list')) {
-        for (const { scenario, filename } of SCREENSHOT_SPECS) console.log(scenario, 'src/assets/mockups/' + filename);
+        for (const { scenario, filename } of specs)
+            console.log(scenario, path.relative(ROOT_DIR, path.join(directory, filename)));
         return;
     }
     const fixtures = buildFixtureData();
     const websiteImport = readWebsiteImportFixture();
     const { requireChromeExecutable } = await import('./ui-browser.mjs');
     const chromePath = requireChromeExecutable();
-    await clearMockupImages();
 
     server = await startStaticServer();
     const serverAddress = server.address();
@@ -88,22 +100,22 @@ async function main() {
         await cdp.send('Page.enable');
         await cdp.send('Runtime.enable');
         await cdp.send('Emulation.setDeviceMetricsOverride', {
-            ...VIEWPORT,
+            ...(sidebar ? { width: 1380, height: 1000 } : VIEWPORT),
             deviceScaleFactor: 1,
             mobile: false,
-        });
-        await cdp.send('Emulation.setEmulatedMedia', {
-            features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
         });
         await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
             source: buildTauriMock(appOrigin, fixtures, websiteImport),
         });
 
-        for (const spec of SCREENSHOT_SPECS) {
-            await captureScenario(cdp, appOrigin, spec.scenario, spec.filename, spec.format);
-        }
+        // Keep the previous mockups intact if a scenario fails to load.
+        const captures = new Map();
+        for (const spec of specs) captures.set(spec.filename, await captureScenario(cdp, appOrigin, spec));
+        if (sidebar) await fs.promises.mkdir(directory, { recursive: true });
+        else await clearMockupImages();
+        for (const [filename, buffer] of captures) await fs.promises.writeFile(path.join(directory, filename), buffer);
 
-        console.log(`Created screenshots in ${SCREENSHOT_DIR}`);
+        console.log(`Created screenshots in ${directory}`);
     } finally {
         cdp.close();
         await cleanup();
@@ -310,12 +322,32 @@ async function createCdpClient(webSocketUrl) {
     };
 }
 
-async function captureScenario(cdp, origin, scenario, filename, format = 'webp') {
+async function captureScenario(cdp, origin, { scenario, filename, format, theme = 'light', collapsed = false }) {
     console.log(`Creating ${filename}...`);
-    await cdp.send('Page.navigate', {
-        url: `${origin}/src/index.html?screenshot=${encodeURIComponent(scenario)}`,
+    await cdp.send('Emulation.setEmulatedMedia', {
+        features: [
+            { name: 'prefers-reduced-motion', value: 'reduce' },
+            { name: 'prefers-color-scheme', value: theme },
+        ],
     });
-    await waitForExpression(cdp, `document.readyState === 'complete'`);
+    await cdp.send('Page.navigate', {
+        url: `${origin}/src/index.html?screenshot=${encodeURIComponent(scenario)}&capture=${filename}`,
+    });
+    await waitForExpression(
+        cdp,
+        `location.search.endsWith('capture=${filename}') && document.readyState === 'complete'
+        && document.documentElement.dataset.ojTheme === '${theme}'
+        && document.querySelector('[data-oj-sidebar-toggle][aria-expanded]')
+        && document.querySelector('#global-watcher-status')?.dataset.kind === 'watching'`
+    );
+    await evaluate(
+        cdp,
+        `(() => {
+        const toggle = document.querySelector('[data-oj-sidebar-toggle]');
+        if (toggle.getAttribute('aria-expanded') !== '${!collapsed}') toggle.click();
+    })()`
+    );
+    await waitForExpression(cdp, `document.querySelector('[data-oj-sidebar-toggle][aria-expanded="${!collapsed}"]')`);
     await waitForScenario(cdp, scenario);
     await cdp.send('Runtime.evaluate', {
         expression: `(() => {
@@ -334,7 +366,7 @@ async function captureScenario(cdp, origin, scenario, filename, format = 'webp')
         captureBeyondViewport: false,
         fromSurface: true,
     });
-    await fs.promises.writeFile(path.join(SCREENSHOT_DIR, filename), Buffer.from(screenshot.data, 'base64'));
+    return Buffer.from(screenshot.data, 'base64');
 }
 
 async function waitForScenario(cdp, scenario) {

@@ -93,7 +93,9 @@ Chain up to eight rules by saving one rule’s output in another Watched Folder.
 
 ![BulkPixel Watched Folders with input format filters, preset selection and overwrite controls](src/assets/mockups/watched_folders_directory.webp)
 
-## Language and appearance
+## Navigation, language and appearance
+
+The sidebar opens expanded. Use **Collapse sidebar** to give your images more space. Hover over an icon or focus it with the keyboard to see its label. BulkPixel remembers the sidebar state on this Mac.
 
 Open **Settings** (⌘,) to switch between English and German or choose **System**, **Light** or **Dark**. BulkPixel remembers both choices locally. You can change them without reloading your images. English and the system appearance are the defaults.
 
@@ -101,7 +103,7 @@ Open **Settings** (⌘,) to switch between English and German or choose **System
 
 Compare each image’s dimensions and file size before and after conversion. BulkPixel shows the percentage change in file size for each image and the whole batch. Click **Show in Finder** to open the output folder.
 
-Click the BulkPixel logo in the header to see conversion totals, storage savings, processing time and activity dates. The same statistics are available in Terminal with `bulkpixel stats`.
+Click the BulkPixel logo at the top of the sidebar to see conversion totals, storage savings, processing time and activity dates. The same statistics are available in Terminal with `bulkpixel stats`.
 
 ![BulkPixel statistics showing conversion totals, usage, storage savings, processing time and timeline](src/assets/mockups/statistics.webp)
 
@@ -111,6 +113,14 @@ Click the BulkPixel logo in the header to see conversion totals, storage savings
 - Designers exporting previews and web assets.
 - App developers preparing image assets and screenshots.
 - Content creators processing batches of thumbnails and photos.
+
+## Local UI development
+
+Use the versions in `.node-version` and `rust-toolchain.toml`. Run `npm ci` to install dependencies and copy `oli-designsystem` 1.1.0, its fonts, icons, licenses and i18next into the ignored `src/vendor/` directory. Both Tauri development and builds repeat this step through `prepare:app`. Use `npm run sync:design-system` to refresh local assets or `npm run update:designsystem` to reinstall the exact pin. See `node_modules/oli-designsystem/docs/COMPONENTS.md` and `docs/JS-API.md` in the same package for the public sidebar API.
+
+Run `npm run check` for static checks, unit tests, Rust tests and Chrome UI tests. Install the test browser with `npm run test:ui:install` or set `CHROME_PATH`. On macOS, `npm run build:check` compiles the desktop binary without creating an installer. Native builds require Homebrew `dav1d` and `pkgconf`.
+
+Run `npm run screenshots` to refresh the README images or `npm run screenshots -- --sidebar` to capture both sidebar states in light and dark mode under `scripts/screenshots/sidebar/` using the local fixtures.
 
 ## Changelog
 
