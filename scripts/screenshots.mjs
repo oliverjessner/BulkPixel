@@ -322,7 +322,7 @@ async function createCdpClient(webSocketUrl) {
     };
 }
 
-async function captureScenario(cdp, origin, { scenario, filename, format, theme = 'light', collapsed = false }) {
+async function captureScenario(cdp, origin, { scenario, filename, format, theme = 'light', collapsed = true }) {
     console.log(`Creating ${filename}...`);
     await cdp.send('Emulation.setEmulatedMedia', {
         features: [
