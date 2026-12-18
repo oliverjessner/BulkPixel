@@ -1,4 +1,4 @@
-import { createAppSettings } from './vendor/oj-designsystem/index.js';
+import { createAppSettings } from './vendor/oli-designsystem/index.js';
 import { bindStaticText, setLanguage, t } from './i18n.js';
 
 export function initPreferences({ container, appInfo, onAbout, invoke, onLanguageChange }) {

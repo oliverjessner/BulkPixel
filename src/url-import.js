@@ -1,5 +1,5 @@
 import { decimal, localizedMessage, t } from './i18n.js';
-import { closeDialog, openDialog } from './vendor/oj-designsystem/index.js';
+import { closeDialog, openDialog } from './vendor/oli-designsystem/index.js';
 
 export function parseImageUrls(text) {
     const urls = [];

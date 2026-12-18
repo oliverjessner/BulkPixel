@@ -1,5 +1,5 @@
 import { getLanguage, t } from './i18n.js';
-import { createAboutModal, toast } from './vendor/oj-designsystem/index.js';
+import { createAboutModal, toast } from './vendor/oli-designsystem/index.js';
 
 export function createAppAbout({ appInfo, eventApi, invoke }) {
     let modal;

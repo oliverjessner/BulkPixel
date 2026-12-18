@@ -3,11 +3,7 @@ import test from 'node:test';
 import { appBrowser, emitAppEvent } from './support/app-browser.mjs';
 
 async function navigate(page, view) {
-    const link = '[data-view="' + view + '"]';
-    if (await page.$eval(link, node => Boolean(node.closest('[hidden]')))) {
-        await page.click('.oj-app-header-more [data-oj-dropdown-trigger]');
-    }
-    await page.click(link);
+    await page.click(`[data-view="${view}"]`);
     await page.waitForSelector('#' + view + '-view:not([hidden])');
 }
 
@@ -92,9 +88,8 @@ test('language changes live across views and dialogs, preserves the batch and su
     assert.equal(await page.$eval('html', node => node.lang), 'de');
     assert.equal(await text(page, '#global-watcher-status-label'), 'Überwachung: 1 Ordner');
     await page.setViewport({ width: 640, height: 640 });
-    await page.waitForFunction(() =>
-        document.querySelector('#app-settings-trigger').closest('[data-oj-dropdown-menu]')
-    );
+    assert.equal(await text(page, '.oj-sidebar-collapse-label'), 'Leiste einklappen');
+    assert.equal(await text(page, '.oj-sidebar-expand-label'), 'Leiste ausklappen');
     await navigate(page, 'settings');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.click('.oj-app-settings input[value="en"] + span');

@@ -26,6 +26,22 @@ test('the template commands are present and local entry points resolve', () => {
     assert.equal(pkg.scripts.check, 'npm run check:static && npm test && npm run test:ui');
 });
 
+test('the desktop UI uses the pinned design system and local assets', () => {
+    const version = pkg.dependencies['oli-designsystem'];
+    assert.match(version, /^\d+\.\d+\.\d+$/);
+    assert.ok(pkg.scripts['update:designsystem'].includes(`oli-designsystem@${version} --save-exact`));
+    const installed = join(root, 'node_modules/oli-designsystem');
+    assert.equal(JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8')).version, version);
+    const vendor = join(root, 'src/vendor/oli-designsystem');
+    for (const file of ['index.js', 'theme-init.js', 'styles.css']) {
+        assert.deepEqual(readFileSync(join(vendor, file)), readFileSync(join(installed, 'dist', file)));
+    }
+    for (const file of ['assets', 'licenses', 'LICENSE', 'THIRD-PARTY-NOTICES.md']) {
+        assert.ok(existsSync(join(vendor, file)), file);
+    }
+    assert.ok(!existsSync(join(root, 'src/vendor/oj-designsystem')));
+});
+
 test('screenshot listing and local release preview need no browser, network or publisher', () => {
     const options = { cwd: root, encoding: 'utf8', timeout: 15000, env: { ...process.env, PATH: '' } };
     const list = execFileSync(process.execPath, pkg.scripts['screenshots:list'].split(' ').slice(1), options)
@@ -40,6 +56,18 @@ test('screenshot listing and local release preview need no browser, network or p
     const bad = spawnSync(process.execPath, ['scripts/release-tools.mjs', '--dry-run', '--resume'], options);
     assert.equal(bad.status, 1);
     assert.match(bad.stderr, /Unexpected release option/);
+});
+
+test('only a local preview can skip Unreleased and still requires the latest version and notes', async () => {
+    const { validateReleaseNotes } = await import('../scripts/release-tools.mjs');
+    const published = '# 1.0.0\n\n- First release';
+    const pending = '# Unreleased\n\n- Pending changes\n\n';
+    validateReleaseNotes(published, '1.0.0');
+    validateReleaseNotes(pending + published, '1.0.0', { preview: true });
+    assert.throws(() => validateReleaseNotes(pending + published, '1.0.0'));
+    for (const notes of [pending, pending + '# 1.0.0', pending + '# 1.1.0\n- Newer\n' + published]) {
+        assert.throws(() => validateReleaseNotes(notes, '1.0.0', { preview: true }));
+    }
 });
 
 test('Homebrew recovery requires a matching published stable asset and rejects downgrades', async () => {

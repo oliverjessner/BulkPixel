@@ -2,49 +2,33 @@
     --oj-accent: #22c55e;
 }
 
-/* BulkPixel owns the desktop workspace; shared controls come from oj-designsystem. */
-html,
-body {
-    height: 100%;
-}
-
-body {
+body:not([hidden]) {
+    display: flex;
+    height: 100dvh;
     overflow: hidden;
 }
 
-.app-shell {
-    height: 100vh;
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: var(--oj-space-3);
-    padding: 0 var(--oj-space-6) var(--oj-space-5);
-}
-
-/* Keep the shared header flush with the titlebar, with status centered between brand and navigation. */
-.app-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    margin-inline: calc(-1 * var(--oj-space-6));
-    border-block-end: 0;
-}
-
-.app-header .oj-app-header-brand {
-    justify-self: start;
+button.oj-sidebar-brand {
     padding: 0;
     border: 0;
+    background: transparent;
+    text-align: start;
+    cursor: pointer;
 }
 
-.app-header[data-oj-app-header-ready] .oj-app-header-brand {
-    max-inline-size: 100%;
-}
-
-/* Allow the longer German navigation to fit in the default window. */
-.app-header:lang(de) [data-oj-app-header-links] > .app-mode-button {
-    padding-inline: var(--oj-space-2);
-    gap: var(--oj-space-1);
+.app-shell {
+    flex: 1;
+    min-width: 0;
+    container: content / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: var(--oj-space-3);
+    padding: var(--oj-space-3) var(--oj-space-4) var(--oj-space-4);
 }
 
 .global-watcher-status {
+    justify-self: center;
     min-width: 0;
 }
 
@@ -150,9 +134,11 @@ body {
     gap: var(--oj-space-3);
 }
 
-.workspace.has-inspector {
-    grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.72fr) minmax(360px, 420px);
-    grid-template-areas: 'upload settings inspector';
+@container content (width > 1320px) {
+    .workspace.has-inspector {
+        grid-template-columns: minmax(0, 1.2fr) minmax(360px, 0.72fr) minmax(360px, 420px);
+        grid-template-areas: 'upload settings inspector';
+    }
 }
 
 .upload-panel,
@@ -161,7 +147,7 @@ body {
     min-height: 0;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    overflow: auto;
 }
 
 .upload-panel {
@@ -344,7 +330,6 @@ body {
 .settings-stack {
     display: flex;
     flex-direction: column;
-    min-height: 0;
 }
 
 .settings-panel .field-group {
@@ -447,7 +432,6 @@ body {
     gap: var(--oj-space-2);
     align-items: start;
     align-content: start;
-    overscroll-behavior: contain;
 }
 
 .preview-card {
@@ -927,42 +911,29 @@ body {
     text-align: center;
 }
 
-@media (max-width: 1180px) {
-    .workspace,
-    .workspace.has-inspector {
-        grid-template-columns: 1fr;
+/* Use the space beside the sidebar for every workspace breakpoint. */
+@container content (max-width: 820px) {
+    .app-view:not(.preferences) {
+        grid-template-columns: minmax(0, 1fr);
+        grid-auto-rows: max-content;
+        overflow: auto;
+    }
+
+    .workspace {
         grid-template-areas:
             'upload'
             'settings';
     }
 
-    .presets-workspace,
-    .magic-workspace {
-        grid-template-columns: 1fr;
+    .upload-panel:has(.images-view:not([hidden])) {
+        height: clamp(18rem, 60dvh, 32rem);
     }
 }
 
-@media (max-width: 780px) {
-    body {
-        overflow: auto;
-    }
-
-    .app-shell {
-        height: auto;
-        min-height: 100vh;
-    }
-
+@container content (max-width: 620px) {
     .action-bar {
         flex-direction: column;
         align-items: stretch;
-    }
-
-    .statistics-formats {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .statistics-section-row {
-        grid-template-columns: 1fr;
     }
 
     .field-row.split {
@@ -1014,7 +985,7 @@ body {
     }
 }
 
-@media (max-width: 520px) {
+@container content (max-width: 520px) {
     .images-header {
         align-items: stretch;
         flex-direction: column;
@@ -1037,7 +1008,7 @@ body {
     }
 }
 
-@media (max-width: 1500px) {
+@container content (max-width: 1320px) {
     .image-inspector {
         position: absolute;
         z-index: var(--oj-z-overlay);
@@ -1059,14 +1030,7 @@ body {
     }
 }
 
-@media (max-width: 1500px) and (min-width: 1181px) {
-    .workspace.has-inspector {
-        grid-template-columns: minmax(0, 1.45fr) minmax(360px, 0.85fr);
-        grid-template-areas: 'upload settings';
-    }
-}
-
-@media (max-width: 780px) {
+@container content (max-width: 820px) {
     .image-inspector {
         position: fixed;
         top: var(--oj-space-3);
@@ -1079,6 +1043,16 @@ body {
         position: fixed;
         border-radius: 0;
         background: var(--oj-overlay);
+    }
+}
+
+@media (max-width: 780px) {
+    .statistics-formats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .statistics-section-row {
+        grid-template-columns: 1fr;
     }
 }
 

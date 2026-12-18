@@ -5,7 +5,7 @@ The symlink points to the app binary. Running the binary without arguments opens
 
 The macOS Dock menu provides `Convert`, `Presets`, and `Watched Folders` shortcuts for navigating the running desktop app. The CLI exposes the same workflows through `bulkpixel convert`, `bulkpixel presets`, and `bulkpixel watched-folders`; these commands operate in the terminal instead of switching desktop views.
 
-The desktop app header and its responsive navigation are presentation controls; terminal workflows continue to use the commands above, with shared presets and conversion behavior.
+The desktop sidebar starts expanded and saves its state locally under `bulkpixel.sidebar.collapsed`. This display preference has no CLI flag. Clicking the logo opens the same statistics available through `bulkpixel stats`.
 
 The desktop **Settings** view (⌘,) offers **System**, **Light**, and **Dark** under **Appearance** and **English** or **Deutsch** under **Language**. Defaults are the system appearance and English. These preferences are saved locally and apply immediately to the desktop interface. The CLI keeps its English output and existing command names. Conversion options, presets and statistics remain shared.
 

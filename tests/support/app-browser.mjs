@@ -50,10 +50,10 @@ export async function appBrowser(t, { width = 1380, height = 1000, scenario = 'e
         const response = await page.goto(`${origin}/index.html?screenshot=${scenario}`);
         assert.equal(response.status(), 200, 'the test server must serve the real app');
         try {
-            await page.waitForFunction(() => document.querySelector('[data-oj-app-header-ready]')
+            await page.waitForFunction(() => document.querySelector('[data-oj-sidebar-toggle][aria-expanded]')
                 && document.querySelector('#global-watcher-status')?.dataset.kind === 'watching', {timeout:10000});
         } catch (cause) {
-            const state = await page.evaluate(() => ({ready:document.readyState,header:document.querySelector('header')?.outerHTML,status:document.querySelector('#global-watcher-status-label')?.textContent}));
+            const state = await page.evaluate(() => ({ready:document.readyState,sidebar:document.querySelector('[data-oj-sidebar]')?.outerHTML,status:document.querySelector('#global-watcher-status-label')?.textContent}));
             throw new Error(JSON.stringify({errors,state}), {cause});
         }
         await page.evaluate(() => document.fonts.ready);

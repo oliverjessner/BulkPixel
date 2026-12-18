@@ -11,6 +11,7 @@ import {
     readWebsiteImportFixture,
     SCREENSHOT_DIR,
     SCREENSHOT_SPECS,
+    SIDEBAR_SPECS,
 } from '../scripts/screenshots.mjs';
 
 test('uses the requested test images for the populated screenshots', () => {
@@ -32,6 +33,17 @@ test('uses the requested test images for the populated screenshots', () => {
         assert.equal(path.basename(path.dirname(fixture.path)), 'test_images');
         assert.ok(fs.statSync(fixture.path).size > 0);
         assert.ok(fixture.fileSize > 0);
+    }
+});
+
+test('sidebar captures cover both themes and widths separately from packaged mockups', () => {
+    assert.equal(SIDEBAR_SPECS.length, 4);
+    for (const theme of ['light', 'dark']) {
+        for (const collapsed of [true, false]) {
+            const spec = SIDEBAR_SPECS.find(item => item.theme === theme && item.collapsed === collapsed);
+            assert.equal(spec?.filename, `bulkpixel-${theme}-${collapsed ? 'collapsed' : 'expanded'}.png`);
+            assert.equal(spec.format, 'png');
+        }
     }
 });
 

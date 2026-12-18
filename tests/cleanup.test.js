@@ -30,7 +30,7 @@ test('cleanup removes only generated paths and keeps source, data, dependencies 
     const protectedFiles = [
         'src/main.js', 'src-tauri/icons/icon.icns', 'src/assets/mockups/manual.webp',
         'tests/test_images/original.png', 'data/presets.sqlite3', 'backups/original.png',
-        '.env', 'node_modules/example/index.js', 'src/vendor/oj-designsystem/main.css',
+        '.env', 'node_modules/example/index.js', 'src/vendor/oli-designsystem/styles.css',
         'artifacts/manual.txt', 'Cargo.lock',
     ];
     for (const relative of protectedFiles) write(directory, relative, 'keep');

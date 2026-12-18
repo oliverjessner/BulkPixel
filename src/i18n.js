@@ -67,7 +67,7 @@ export function decimal(value, digits = 1) {
 }
 
 // Bind only the original static copy, before any user files or preset names are rendered.
-// Retaining text nodes also preserves icons, focus and handlers when the header moves links.
+// Retaining text nodes also preserves icons, focus and handlers during language changes.
 export function bindStaticText(root) {
     const updates = [];
     for (const element of root.querySelectorAll('*')) {

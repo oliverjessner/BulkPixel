@@ -14,7 +14,12 @@ import { buildMetadataResults, renderApp } from './ui.js';
 import { createUrlImporter } from './url-import.js';
 import { createBrowserImports } from './browser-import.js';
 import { createAppAbout } from './about.js';
-import { closeDialog, confirmDialog, initAppHeaders, initDialogs, initDropdowns, openDialog } from './vendor/oj-designsystem/index.js';
+import { closeDialog, confirmDialog, initDialogs, initDropdowns, initSidebars, openDialog } from './vendor/oli-designsystem/index.js';
+
+// This module runs after parsing. Restore the width before first layout, even in a static preview.
+const cleanupSidebar = initSidebars(document);
+window.addEventListener('pagehide', cleanupSidebar, { once: true });
+document.body.hidden = false;
 
 const { invoke } = window.__TAURI__.core;
 const dialogApi = window.__TAURI__.dialog;
@@ -106,8 +111,6 @@ window.addEventListener('DOMContentLoaded', async () => {
         cleanupPreferences();
     }, { once: true });
     bindEvents();
-    const cleanupHeader = initAppHeaders(document);
-    window.addEventListener('pagehide', cleanupHeader, { once: true });
     const urlImporter = createUrlImporter({
         invoke, eventApi,
         isBusy: () => state.isProcessing || state.isImporting,
@@ -175,7 +178,7 @@ function cacheElements() {
     elements.statisticsFirstConversion = document.querySelector('#statistics-first-conversion');
     elements.statisticsLastConversion = document.querySelector('#statistics-last-conversion');
     elements.convertActionBar = document.querySelector('#convert-action-bar');
-    elements.appModeButtons = [...document.querySelectorAll('.app-mode-button')];
+    elements.appModeButtons = [...document.querySelectorAll('[data-oj-sidebar] [data-view]')];
     elements.dropzone = document.querySelector('#dropzone');
     elements.chooseImagesButton = document.querySelector('#choose-images-button');
     elements.urlImportButtons = [...document.querySelectorAll('[data-add-from-url]')];
@@ -856,16 +859,16 @@ function selectAppView(view, { fromDock = false } = {}) {
     if (view === 'presets' && !state.presetForm.id && !state.presetForm.name.trim()) {
         resetPresetFormToCurrentSettings();
     }
-    if (fromDock) {
-        closeDialog(elements.statisticsDialog);
-    }
     render();
     if (fromDock) {
-        const destination = elements.appModeButtons.find(button => button.dataset.view === view);
-        const target = destination?.closest('[data-oj-dropdown-menu][hidden]')
-            ? document.querySelector('.oj-app-header-more [data-oj-dropdown-trigger]')
-            : destination;
-        target?.focus();
+        const focusView = () => elements.appModeButtons.find(button => button.dataset.view === state.view)?.focus();
+        if (elements.statisticsDialog.open) {
+            // Let the dialog restore its opener before moving focus to the Dock destination.
+            elements.statisticsDialog.addEventListener('oj:close', focusView, { once: true });
+            closeDialog(elements.statisticsDialog);
+        } else {
+            focusView();
+        }
     }
 }
 
