@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,8 +16,6 @@ execFileSync(
     [logo, '-resize', '856x856', '-gravity', 'center', '-background', 'none', '-extent', '1024x1024', appIcon],
     { stdio: 'inherit' }
 );
-copyFileSync(logo, path.join(artwork, 'icon_logo.png'));
-copyFileSync(logo, path.join(root, 'src/logo.png'));
 execFileSync(
     'magick',
     [logo, '-background', '#29ec8f', '-alpha', 'remove', '-alpha', 'off', path.join(artwork, 'icon_logo_filled.png')],
