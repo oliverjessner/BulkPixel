@@ -1,4 +1,4 @@
-# Unreleased
+# 3.4.1
 
 - Select multiple presets in Convert with search, checkboxes and reset. Review the saved settings for each output and keep temporary edits when switching back to a single preset.
 - Check for conflicting filenames before a multi-preset batch and show progress, results and errors for each output. Count successful exports by format in shared statistics.
