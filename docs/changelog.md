@@ -1,5 +1,7 @@
 # Unreleased
 
+- Select multiple presets in Convert with search, checkboxes and reset. Review the saved settings for each output and keep temporary edits when switching back to a single preset.
+- Check for conflicting filenames before a multi-preset batch and show progress, results and errors for each output. Count successful exports by format in shared statistics.
 - Replace the top navigation and More menu with the collapsible sidebar from `oli-designsystem` 1.1.0. The sidebar remembers its state and shows English or German labels on hover and keyboard focus.
 - Adapt the workspace to the available width and keep the watched folder status, statistics shortcut and Dock navigation accessible in both layouts.
 

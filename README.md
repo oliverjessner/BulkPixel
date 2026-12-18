@@ -81,7 +81,13 @@ Set a width or height, adjust export quality and choose a filename prefix or pos
 
 ## Reuse conversion presets
 
-Save the format, size, quality, filename settings and output folder together, then select the preset for your next batch. Edit, duplicate or delete saved setups as your needs change.
+Open **Presets** in the Convert view to search saved presets and select one or more with the checkboxes.
+
+- **Custom** means no preset is selected. **Reset selection** restores your previous manual settings. **Default** resets the conversion settings to their initial values.
+- With **one preset**, you can adjust the settings for this batch without changing the saved preset. A successful export restores the preset values. If an export fails, your edits stay available for a retry.
+- With **multiple presets**, **Export Preview** shows each preset’s saved format, size, quality, filename marker and output folder. Remove a preset with **×** or uncheck it in the list. Returning to one preset restores any temporary edits you made to it.
+
+Each preset starts from the original image. For example, 10 images and 3 presets produce 30 files. Give every selected preset a unique, non-empty prefix or postfix. BulkPixel checks for conflicting output names before it starts and shows each result beside its source image.
 
 ![BulkPixel preset editor and saved presets for website, social and archive exports](src/assets/mockups/presets.webp)
 
@@ -101,7 +107,7 @@ Open **Settings** (⌘,) to switch between English and German or choose **System
 
 ## Review conversion savings
 
-Compare each image’s dimensions and file size before and after conversion. BulkPixel shows the percentage change in file size for each image and the whole batch. Click **Show in Finder** to open the output folder.
+Compare each image’s dimensions and file size before and after conversion. BulkPixel shows the percentage change in file size for each output and the whole batch. For Custom or a single preset, click **Show in Finder** to open the output folder.
 
 Click the BulkPixel logo at the top of the sidebar to see conversion totals, storage savings, processing time and activity dates. The same statistics are available in Terminal with `bulkpixel stats`.
 

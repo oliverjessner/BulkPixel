@@ -197,9 +197,11 @@ bulkpixel convert \
   --input ./image-1.png ./image-2.png
 ```
 
-Each preset creates its own output for every input image.
-When multiple presets are used, each preset must have a unique non-empty prefix or postfix.
-Otherwise, the CLI stops with a collision error.
+The desktop **Convert** view and the CLI apply each selected preset to the same original inputs. Each preset uses its saved format, resize settings, quality, filename marker and output directory. Both check the full set before conversion. Each marker must be non-empty and unique for its position after filename sanitization. Different presets that produce the same destination path also stop the batch before any output is written.
+
+The desktop app adds numeric suffixes for existing files and repeated input stems within a preset. CLI preset runs refuse to overwrite existing files. Each successful output contributes to its own format counter and the byte totals. A failed output has its own error and does not increase those totals.
+
+The desktop picker can hold temporary edits for a single preset while you switch selections. For a one-off override in the CLI, supply the desired conversion flags directly without `--preset`. Neither workflow modifies the stored preset.
 
 Feedback:
 

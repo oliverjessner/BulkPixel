@@ -17,16 +17,16 @@ use app_navigation::{AppNavigationState, AppView};
 use browser_import::{BrowserImportState, PendingImports};
 use external_links::open_external_url;
 use image_metadata::inspect_image_metadata;
-use image_pipeline::{convert_images, default_output_directory, probe_images};
+use image_pipeline::{convert_images, convert_presets, default_output_directory, probe_images};
 use magic_directories::{
     delete_magic_directory as delete_magic_directory_from_store,
     list_magic_directories as list_magic_directories_from_store, refresh_watcher,
     save_magic_directory as save_magic_directory_to_store, MagicWatcherState,
 };
 use models::{
-    ConversionPreset, ConversionRequest, ConversionResponse, ConversionStatistics,
-    ImageMetadataResponse, MagicDirectory, ProbeImagesResponse, SaveMagicDirectoryRequest,
-    SavePresetRequest,
+    ConversionImageInput, ConversionPreset, ConversionRequest, ConversionResponse,
+    ConversionStatistics, ImageMetadataResponse, MagicDirectory, ProbeImagesResponse,
+    SaveMagicDirectoryRequest, SavePresetRequest,
 };
 use presets::{
     delete_preset as delete_preset_from_store, list_presets as list_presets_from_store,
@@ -155,6 +155,34 @@ async fn bulk_convert_images(
     }
 
     Ok(response)
+}
+
+#[tauri::command]
+async fn bulk_convert_presets(
+    app: tauri::AppHandle,
+    images: Vec<ConversionImageInput>,
+    preset_ids: Vec<i64>,
+) -> Result<ConversionResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let presets =
+            presets::get_presets_by_ids(&app, &preset_ids).map_err(|error| error.to_string())?;
+        convert_presets(
+            &images,
+            &presets,
+            |completed| {
+                let _ = app.emit("preset-conversion-progress", completed);
+            },
+            |format, summary, duration| {
+                if let Err(error) =
+                    record_conversion_statistics_in_store(&app, format, summary, duration)
+                {
+                    eprintln!("failed to update conversion statistics: {error}");
+                }
+            },
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -295,6 +323,7 @@ pub fn run() {
             probe_images_command,
             inspect_image_metadata_command,
             bulk_convert_images,
+            bulk_convert_presets,
             get_statistics,
             list_presets,
             save_preset,

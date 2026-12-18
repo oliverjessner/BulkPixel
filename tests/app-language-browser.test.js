@@ -67,7 +67,7 @@ test('language changes live across views and dialogs, preserves the batch and su
     assert.deepEqual(await page.$$eval('.preview-card', nodes => nodes.map(node => node.dataset.imageId)), images);
     assert.equal(await page.$eval('#prefix-input', node => node.value), 'Settings & {name}');
     assert.match(await text(page, '#convert-button'), /Bilder konvertieren/);
-    assert.equal(await text(page, '#preset-select-label'), 'Benutzerdefiniert');
+    assert.equal(await text(page, '#convert-presets .oj-multiselect-value'), 'Benutzerdefiniert');
     await page.click('.image-info-button');
     await page.waitForSelector('#image-inspector:not([hidden])');
     assert.match(await text(page, '#image-inspector'), /Bildinformationen/);
@@ -93,7 +93,7 @@ test('language changes live across views and dialogs, preserves the batch and su
     await navigate(page, 'settings');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.click('.oj-app-settings input[value="en"] + span');
-    assert.equal(await text(page, '#preset-select-label'), 'Custom');
+    assert.equal(await text(page, '#convert-presets .oj-multiselect-value'), 'Custom');
     assert.match(await text(page, '#preset-list'), /Width 1600 px/);
     await emitAppEvent(page, 'navigate-view', 'convert');
     assert.equal(await text(page, '.oj-app-settings h1'), 'Settings');

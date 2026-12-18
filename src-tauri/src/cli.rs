@@ -1,7 +1,7 @@
 use std::{collections::HashSet, env, path::Path, time::Instant};
 
 use crate::{
-    image_pipeline::{convert_images, format_label_from_extension},
+    image_pipeline::{convert_images, format_label_from_extension, preset_requests},
     magic_directories::{
         delete_magic_directory_for_cli, list_magic_directories_for_cli,
         save_magic_directory_for_cli,
@@ -338,29 +338,14 @@ fn run_preset_conversion(options: ConvertOptions) -> Result<i32, String> {
     let inputs = require_inputs(&options.inputs)?;
     let presets = load_requested_presets(&options.preset_names)?;
 
-    if presets.len() > 1 {
-        validate_multiple_preset_markers(&presets)?;
-    }
-
+    let input_format = input_format_label(&inputs);
+    let requests = preset_requests(&conversion_inputs(inputs), &presets, CollisionMode::Error)?;
     let mut reports = Vec::with_capacity(presets.len());
     let mut cli_usage_recorded = false;
 
-    for preset in presets {
-        let format = parse_format(&preset.format)?;
-        let resize = resize_from_preset(&preset)?;
-        let input_format = input_format_label(&inputs);
+    for (preset, request) in presets.into_iter().zip(requests) {
+        let format = request.format.clone();
         let output_format = format.label().to_string();
-        let request = ConversionRequest {
-            images: conversion_inputs(inputs.clone()),
-            format: format.clone(),
-            resize,
-            quality: preset.quality,
-            filename_component: preset.filename_component.clone(),
-            filename_mode: preset.filename_mode.clone(),
-            output_dir: preset.output_directory.clone(),
-            collision_mode: CollisionMode::Error,
-        };
-
         let started_at = Instant::now();
         let response = convert_images(request).map_err(|error| error.to_string())?;
         record_statistics(&format, &response, started_at, options.silent);
@@ -371,7 +356,7 @@ fn run_preset_conversion(options: ConvertOptions) -> Result<i32, String> {
 
         reports.push(ConversionReport {
             label: Some(preset.name),
-            input_format,
+            input_format: input_format.clone(),
             output_format,
             output_folder: preset.output_directory,
             response,
@@ -951,24 +936,6 @@ fn parse_filename_options(
         (Some(prefix), None) => Ok(("prefix".into(), prefix.into())),
         (None, Some(postfix)) => Ok(("postfix".into(), postfix.into())),
         (None, None) => Ok(("prefix".into(), String::new())),
-    }
-}
-
-fn resize_from_preset(preset: &ConversionPreset) -> Result<ResizeOptions, String> {
-    match preset.resize_mode.as_str() {
-        "width" => Ok(ResizeOptions {
-            width: preset.width,
-            height: None,
-        }),
-        "height" => Ok(ResizeOptions {
-            width: None,
-            height: preset.height,
-        }),
-        "none" => Ok(ResizeOptions {
-            width: None,
-            height: None,
-        }),
-        mode => Err(format!("Unsupported preset resize mode: {mode}")),
     }
 }
 

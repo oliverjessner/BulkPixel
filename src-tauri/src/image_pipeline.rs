@@ -1,9 +1,10 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     io::BufReader,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
+    time::Instant,
 };
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
@@ -16,8 +17,9 @@ use resvg::{tiny_skia, usvg};
 use thiserror::Error;
 
 use crate::models::{
-    CollisionMode, ConversionItemResult, ConversionRequest, ConversionResponse, ConversionSummary,
-    ExportFormat, LoadedImage, ProbeImagesResponse, RejectedImage,
+    sanitize_component, validate_multiple_preset_markers, CollisionMode, ConversionImageInput,
+    ConversionItemResult, ConversionPreset, ConversionRequest, ConversionResponse,
+    ConversionSummary, ExportFormat, LoadedImage, ProbeImagesResponse, RejectedImage,
 };
 
 pub(crate) const SUPPORTED_EXTENSIONS: &[&str] = &[
@@ -69,71 +71,159 @@ pub fn probe_images(paths: Vec<String>) -> Result<ProbeImagesResponse, AppError>
 
 pub fn convert_images(request: ConversionRequest) -> Result<ConversionResponse, AppError> {
     validate_request(&request)?;
+    fs::create_dir_all(&request.output_dir)?;
+    Ok(convert_validated(&request, None, &mut || {}))
+}
 
-    let output_dir = PathBuf::from(&request.output_dir);
-    fs::create_dir_all(&output_dir)?;
-
-    let mut reserved_names = HashSet::new();
-    let mut results = Vec::with_capacity(request.images.len());
-
-    let mut total_original_size = 0_u64;
-    let mut total_converted_size = 0_u64;
-    let mut success_count = 0_usize;
-    let mut failure_count = 0_usize;
-
-    for input in &request.images {
-        let input_path = PathBuf::from(&input.path);
-
-        match convert_single_image(&input_path, &output_dir, &request, &mut reserved_names) {
-            Ok(result) => {
-                success_count += 1;
-                total_original_size += result.original_size.unwrap_or_default();
-                total_converted_size += result.converted_size.unwrap_or_default();
-                results.push(result);
-            }
-            Err(error) => {
-                failure_count += 1;
-                let original_name = input_path
-                    .file_name()
-                    .map(|name| name.to_string_lossy().to_string())
-                    .unwrap_or_else(|| input.path.clone());
-
-                results.push(ConversionItemResult {
-                    input_path: input.path.clone(),
-                    original_name,
-                    success: false,
-                    output_name: None,
-                    output_path: None,
-                    original_size: None,
-                    converted_size: None,
-                    delta_bytes: None,
-                    percent_change: None,
-                    converted_width: None,
-                    converted_height: None,
-                    message: error.to_string(),
-                });
+// Validate the whole plan before creating any folders or files. Each request
+// starts with the same originals, even when output formats or sizes differ.
+pub fn preset_requests(
+    images: &[ConversionImageInput],
+    presets: &[ConversionPreset],
+    collision_mode: CollisionMode,
+) -> Result<Vec<ConversionRequest>, String> {
+    if presets.is_empty() {
+        return Err("Preset not found.".into());
+    }
+    if presets.len() > 1 {
+        validate_multiple_preset_markers(presets)?;
+    }
+    let mut targets = HashMap::new();
+    let mut requests = Vec::with_capacity(presets.len());
+    for (index, preset) in presets.iter().enumerate() {
+        let request =
+            ConversionRequest::from_preset(preset, images.to_vec(), collision_mode.clone())?;
+        validate_request(&request).map_err(|error| error.to_string())?;
+        if presets.len() > 1 {
+            let folder = Path::new(&request.output_dir);
+            let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
+            for image in images {
+                let base = output_base_name(
+                    &request.filename_component,
+                    &request.filename_mode,
+                    Path::new(&image.path),
+                );
+                let target = folder.join(format!("{base}.{}", request.format.extension()));
+                // Within one preset, keep the desktop's normal numeric suffixes.
+                if let Some(previous) =
+                    targets.insert(target.to_string_lossy().to_lowercase(), index)
+                {
+                    if previous != index || matches!(collision_mode, CollisionMode::Error) {
+                        return Err(format!(
+                            "Output file would be written more than once: {}",
+                            target.display()
+                        ));
+                    }
+                }
             }
         }
+        requests.push(request);
     }
+    Ok(requests)
+}
 
+pub fn convert_presets(
+    images: &[ConversionImageInput],
+    presets: &[ConversionPreset],
+    mut progress: impl FnMut(usize),
+    mut record: impl FnMut(&ExportFormat, &ConversionSummary, u128),
+) -> Result<ConversionResponse, String> {
+    let requests = preset_requests(images, presets, CollisionMode::Rename)?;
+    let mut results = Vec::with_capacity(images.len() * presets.len());
+    let mut completed = 0;
+    for (request, preset) in requests.iter().zip(presets) {
+        let start = Instant::now();
+        // An unavailable folder fails this preset's outputs only.
+        let folder_error = fs::create_dir_all(&request.output_dir)
+            .err()
+            .map(AppError::Io);
+        let response = convert_validated(request, folder_error, &mut || {
+            completed += 1;
+            progress(completed);
+        });
+        record(
+            &request.format,
+            &response.summary,
+            start.elapsed().as_millis(),
+        );
+        results.extend(response.results.into_iter().map(|mut result| {
+            result.preset_name = Some(preset.name.clone());
+            result
+        }));
+    }
+    Ok(summarize(results))
+}
+
+fn convert_validated(
+    request: &ConversionRequest,
+    folder_error: Option<AppError>,
+    progress: &mut impl FnMut(),
+) -> ConversionResponse {
+    let mut reserved_names = HashSet::new();
+    let mut results = Vec::with_capacity(request.images.len());
+    for input in &request.images {
+        let input_path = Path::new(&input.path);
+        let result = match &folder_error {
+            Some(error) => Err(error.to_string()),
+            None => convert_single_image(
+                input_path,
+                Path::new(&request.output_dir),
+                request,
+                &mut reserved_names,
+            )
+            .map_err(|error| error.to_string()),
+        };
+        results.push(result.unwrap_or_else(|message| {
+            ConversionItemResult {
+                preset_name: None,
+                input_path: input.path.clone(),
+                original_name: input_path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                    .unwrap_or_else(|| input.path.clone()),
+                success: false,
+                output_name: None,
+                output_path: None,
+                original_size: None,
+                converted_size: None,
+                delta_bytes: None,
+                percent_change: None,
+                converted_width: None,
+                converted_height: None,
+                message,
+            }
+        }));
+        progress();
+    }
+    summarize(results)
+}
+
+fn summarize(results: Vec<ConversionItemResult>) -> ConversionResponse {
+    let mut total_original_size = 0_u64;
+    let mut total_converted_size = 0_u64;
+    let mut success_count = 0;
+    for result in results.iter().filter(|result| result.success) {
+        success_count += 1;
+        total_original_size += result.original_size.unwrap_or_default();
+        total_converted_size += result.converted_size.unwrap_or_default();
+    }
     let total_delta_bytes = total_original_size as i64 - total_converted_size as i64;
     let total_percent_change = if total_original_size == 0 {
         0.0
     } else {
         (total_delta_bytes as f64 / total_original_size as f64) * 100.0
     };
-
-    Ok(ConversionResponse {
-        results,
+    ConversionResponse {
         summary: ConversionSummary {
             success_count,
-            failure_count,
+            failure_count: results.len() - success_count,
             total_original_size,
             total_converted_size,
             total_delta_bytes,
             total_percent_change,
         },
-    })
+        results,
+    }
 }
 
 fn validate_request(request: &ConversionRequest) -> Result<(), AppError> {
@@ -268,6 +358,7 @@ fn convert_single_image(
     let message = build_result_message(delta_bytes, percent_change);
 
     Ok(ConversionItemResult {
+        preset_name: None,
         input_path: input_path.to_string_lossy().to_string(),
         original_name,
         success: true,
@@ -627,6 +718,20 @@ mod macos_raster {
     }
 }
 
+fn output_base_name(component: &str, mode: &str, source: &Path) -> String {
+    let stem = source
+        .file_stem()
+        .map(|value| sanitize_component(&value.to_string_lossy()))
+        .unwrap_or_default();
+    let stem = if stem.is_empty() { "image" } else { &stem };
+    let component = sanitize_component(component);
+    if mode == "postfix" {
+        format!("{stem}{component}")
+    } else {
+        format!("{component}{stem}")
+    }
+}
+
 fn next_available_output_path(
     output_dir: &Path,
     filename_component: &str,
@@ -636,40 +741,7 @@ fn next_available_output_path(
     collision_mode: &CollisionMode,
     reserved_names: &mut HashSet<PathBuf>,
 ) -> Result<PathBuf, AppError> {
-    let stem = source_path
-        .file_stem()
-        .map(|value| value.to_string_lossy().to_string())
-        .unwrap_or_else(|| "image".into());
-    let sanitized_component = sanitize_component(filename_component);
-    let sanitized_stem = sanitize_component(&stem);
-    let base_name = if sanitized_component.is_empty() {
-        if sanitized_stem.is_empty() {
-            "image".to_string()
-        } else {
-            sanitized_stem
-        }
-    } else if filename_mode == "postfix" {
-        format!(
-            "{}{}",
-            if sanitized_stem.is_empty() {
-                "image".to_string()
-            } else {
-                sanitized_stem
-            },
-            sanitized_component
-        )
-    } else {
-        format!(
-            "{}{}",
-            sanitized_component,
-            if sanitized_stem.is_empty() {
-                "image".to_string()
-            } else {
-                sanitized_stem
-            }
-        )
-    };
-
+    let base_name = output_base_name(filename_component, filename_mode, source_path);
     let output_path = output_dir.join(format!("{base_name}.{target_extension}"));
 
     match collision_mode {
@@ -718,26 +790,6 @@ fn reserve_exact_output_path(
 
     reserved_names.insert(output_path.clone());
     Ok(output_path)
-}
-
-fn sanitize_component(value: &str) -> String {
-    let trimmed = value.trim();
-    let mut sanitized = String::with_capacity(trimmed.len());
-
-    for character in trimmed.chars() {
-        if character.is_ascii_control()
-            || matches!(
-                character,
-                '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
-            )
-        {
-            sanitized.push('_');
-        } else {
-            sanitized.push(character);
-        }
-    }
-
-    sanitized.trim_matches(['.', ' ']).to_string()
 }
 
 fn build_result_message(delta_bytes: i64, percent_change: f64) -> String {

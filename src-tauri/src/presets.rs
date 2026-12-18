@@ -669,7 +669,8 @@ fn get_preset(connection: &Connection, id: i64) -> Result<ConversionPreset, Pres
             params![id],
             map_preset_row,
         )
-        .map_err(PresetError::from)
+        .optional()?
+        .ok_or_else(|| PresetError::Validation("Preset not found.".into()))
 }
 
 fn get_preset_by_name(
@@ -813,6 +814,160 @@ mod tests {
         record_watched_folder_conversions_with_connection,
     };
     use crate::models::{ConversionSummary, ExportFormat};
+
+    fn stored_preset(
+        connection: &Connection,
+        folder: &std::path::Path,
+        marker: &str,
+        format: &str,
+    ) -> crate::models::ConversionPreset {
+        super::save_preset_with_connection(
+            connection,
+            crate::models::SavePresetRequest {
+                id: None,
+                name: format!("Export {marker}"),
+                format: format.into(),
+                resize_mode: "none".into(),
+                width: None,
+                height: None,
+                quality: 85,
+                filename_component: marker.into(),
+                filename_mode: "prefix".into(),
+                output_directory: folder.to_string_lossy().to_string(),
+            },
+        )
+        .expect("store preset")
+    }
+
+    #[test]
+    fn multi_export_uses_originals_preserves_files_and_counts_only_successes() {
+        use crate::{image_pipeline::convert_presets, models::ConversionImageInput};
+        use std::fs;
+
+        let mut connection = Connection::open_in_memory().unwrap();
+        initialize_schema(&mut connection).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.png");
+        image::RgbImage::new(24, 12).save(&source).unwrap();
+        let original = fs::read(&source).unwrap();
+        let existing = dir.path().join("small-photo.jpg");
+        fs::write(&existing, b"preserve").unwrap();
+        let inputs = [
+            ConversionImageInput {
+                path: source.to_string_lossy().to_string(),
+            },
+            ConversionImageInput {
+                path: dir.path().join("missing.png").to_string_lossy().to_string(),
+            },
+        ];
+        let small = stored_preset(&connection, dir.path(), "small-", "jpeg");
+        let archive = stored_preset(&connection, &dir.path().join("archive"), "full-", "png");
+        let invalid = stored_preset(&connection, &existing, "unwritable-", "webp");
+        let mut presets = super::get_presets_by_ids_with_connection(
+            &connection,
+            &[small.id, invalid.id, archive.id],
+        )
+        .unwrap();
+        presets[0].resize_mode = "width".into();
+        presets[0].width = Some(6);
+        let mut progress = Vec::new();
+        let response = convert_presets(
+            &inputs,
+            &presets,
+            |done| progress.push(done),
+            |format, summary, duration| {
+                record_conversion_statistics_with_connection(
+                    &connection,
+                    format,
+                    summary,
+                    duration,
+                )
+                .unwrap();
+            },
+        )
+        .unwrap();
+        assert_eq!(progress, [1, 2, 3, 4, 5, 6]);
+        assert_eq!(response.summary.success_count, 2);
+        assert_eq!(response.summary.failure_count, 4);
+        assert_eq!(
+            response.results[0].output_name.as_deref(),
+            Some("small-photo_1.jpg")
+        );
+        assert_eq!(response.results[0].converted_width, Some(6));
+        assert_eq!(response.results[0].converted_height, Some(3));
+        assert_eq!(
+            response.results[4].preset_name.as_deref(),
+            Some("Export full-")
+        );
+        assert_eq!(
+            image::image_dimensions(dir.path().join("archive/full-photo.png")).unwrap(),
+            (24, 12)
+        );
+        assert_eq!(fs::read(&source).unwrap(), original);
+        assert_eq!(fs::read(&existing).unwrap(), b"preserve");
+        assert!(response
+            .results
+            .iter()
+            .filter(|result| !result.success)
+            .all(|result| result.preset_name.is_some() && !result.message.is_empty()));
+        let stats = load_statistics_with_connection(&connection).unwrap();
+        assert_eq!(
+            (stats.amount, stats.jpeg, stats.webp, stats.png),
+            (2, 1, 0, 1)
+        );
+        assert_eq!(
+            (
+                stats.ui_uses,
+                stats.cli_uses,
+                stats.watched_folder_conversions
+            ),
+            (2, 0, 0)
+        );
+        assert_eq!(stats.input_bytes, 2 * original.len() as i64);
+        assert_eq!(
+            stats.output_bytes,
+            response.summary.total_converted_size as i64
+        );
+        assert_eq!(
+            response.summary.total_delta_bytes,
+            stats.input_bytes - stats.output_bytes
+        );
+    }
+
+    #[test]
+    fn multi_export_rejects_conflicting_presets_before_creating_outputs() {
+        use crate::{image_pipeline::convert_presets, models::ConversionImageInput};
+        let mut connection = Connection::open_in_memory().unwrap();
+        initialize_schema(&mut connection).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("outputs");
+        let input = dir.path().join("x.png");
+        image::RgbImage::new(4, 4).save(&input).unwrap();
+        let images = [ConversionImageInput {
+            path: input.to_string_lossy().to_string(),
+        }];
+        let first = stored_preset(&connection, &output, "x", "png");
+        let mut other = stored_preset(&connection, &output, "y", "png");
+        assert!(super::get_presets_by_ids_with_connection(&connection, &[first.id, 999]).is_err());
+        for (marker, mode, reason) in [
+            (" ", "prefix", "no prefix or postfix"),
+            ("..", "prefix", "no prefix or postfix"),
+            (" x ", "prefix", "same prefix"),
+            ("x", "postfix", "written more than once"),
+        ] {
+            other.filename_mode = mode.into();
+            other.filename_component = marker.into();
+            let error = convert_presets(
+                &images,
+                &[first.clone(), other.clone()],
+                |_| panic!("unexpected progress"),
+                |_, _, _| panic!("unexpected statistics"),
+            )
+            .unwrap_err();
+            assert!(error.contains(reason), "{error}");
+            assert!(!output.exists());
+        }
+    }
 
     #[test]
     fn derives_ui_usage_from_total_cli_and_watched_folder_statistics() {

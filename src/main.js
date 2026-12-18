@@ -5,16 +5,16 @@ import {
     formatBytes,
     formatDate,
     formatDuration,
-    formatPercent,
     pluralize,
     sanitizeNumberInput,
 } from './formatters.js';
 import { initPreferences } from './preferences.js';
-import { buildMetadataResults, renderApp } from './ui.js';
+import { buildConversionCommand, selectConvertPresets, validatePresetMarkers } from './convert-presets.js';
+import { buildMetadataResults, renderApp, renderConversionActionBar } from './ui.js';
 import { createUrlImporter } from './url-import.js';
 import { createBrowserImports } from './browser-import.js';
 import { createAppAbout } from './about.js';
-import { closeDialog, confirmDialog, initDialogs, initDropdowns, initSidebars, openDialog } from './vendor/oli-designsystem/index.js';
+import { closeDialog, confirmDialog, initDialogs, initSidebars, openDialog } from './vendor/oli-designsystem/index.js';
 
 // This module runs after parsing. Restore the width before first layout, even in a static preview.
 const cleanupSidebar = initSidebars(document);
@@ -31,7 +31,6 @@ const MAX_RESIZE_DIMENSION = 9999;
 const state = {
     view: 'convert',
     images: [],
-    results: [],
     summary: null,
     format: 'jpeg',
     width: '',
@@ -59,7 +58,9 @@ const state = {
     appVersion: '',
     statisticsLoading: false,
     statisticsError: '',
-    selectedPresetId: 'custom',
+    selectedPresetIds: [],
+    convertDrafts: new Map(),
+    conversionProgress: null,
     presetForm: buildEmptyPresetForm(),
     isProcessing: false,
     isImporting: false,
@@ -135,8 +136,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         browserImports.destroy();
     }, { once: true });
     render();
-    const cleanupPresetDropdown = initDropdowns(elements.presetDropdown);
-    window.addEventListener('pagehide', cleanupPresetDropdown, { once: true });
+    window.addEventListener('pagehide', () => elements.presetPicker.dispose(), { once: true });
     await bindAppNavigation();
     await about.start().catch(error => console.error('Unable to initialize the About menu:', error));
     await bindOpenedFiles();
@@ -185,17 +185,17 @@ function cacheElements() {
     elements.dropzoneTitle = document.querySelector('#dropzone-title');
     elements.imagesView = document.querySelector('#images-view');
     elements.loadedDropOverlay = document.querySelector('#loaded-drop-overlay');
-    elements.presetDropdown = document.querySelector('#preset-dropdown');
-    elements.presetSelectTrigger = document.querySelector('#preset-select');
-    elements.presetSelectLabel = document.querySelector('#preset-select-label');
-    elements.presetSelectMenu = document.querySelector('#preset-select-menu');
+    elements.convertPresets = document.querySelector('#convert-presets');
+    elements.presetDefault = document.querySelector('#preset-default');
+    elements.conversionFields = document.querySelector('#conversion-fields');
+    elements.exportPreview = document.querySelector('#export-preview');
+    elements.exportPresets = document.querySelector('#export-presets');
     elements.formatOptions = [...document.querySelectorAll('#format-toggle .format-option')];
     elements.resizeModeOptions = [...document.querySelectorAll('#resize-mode-toggle .toggle-button')];
     elements.widthInput = document.querySelector('#width-input');
     elements.heightInput = document.querySelector('#height-input');
     elements.qualitySlider = document.querySelector('#quality-slider');
     elements.qualityValue = document.querySelector('#quality-value');
-    elements.qualityHelper = document.querySelector('#quality-helper');
     elements.prefixInput = document.querySelector('#prefix-input');
     elements.filenameToggle = document.querySelector('#filename-toggle');
     elements.outputPath = document.querySelector('#output-path');
@@ -283,9 +283,8 @@ function bindEvents() {
         state.images = [];
         state.metadataByImageId.clear();
         closeImageInspector({ restoreFocus: false, renderAfter: false });
-        state.filenameComponent = '';
+        if (!state.selectedPresetIds.length) state.filenameComponent = '';
         syncResizeReference();
-        markPresetCustom();
         clearResults();
         setStatus('info', t('All images were removed.'));
         render();
@@ -298,15 +297,20 @@ function bindEvents() {
             }
 
             state.format = option.dataset.format;
-            markPresetCustom();
             clearResults();
             validateState();
             render();
         });
     });
 
-    elements.presetDropdown.addEventListener('oj:select', event => {
-        queueMicrotask(() => applyPresetSelection(event.detail.value));
+    elements.convertPresets.addEventListener('oj:change', event => applyPresetSelection(event.detail.value));
+    elements.presetDefault.addEventListener('click', applyDefaultPresetToConvert);
+    elements.exportPresets.addEventListener('click', event => {
+        const button = event.target.closest('button[data-preset-id]');
+        if (!button) return;
+        const remaining = state.selectedPresetIds.filter(id => id !== button.dataset.presetId);
+        elements.presetPicker.setValue(remaining, { emit: true });
+        elements.convertPresets.querySelector('button').focus();
     });
 
     elements.resizeModeOptions.forEach(button => {
@@ -321,7 +325,6 @@ function bindEvents() {
         state.width = nextValue;
         state.height = nextValue ? derivePairedDimension('width', nextValue) : '';
 
-        markPresetCustom();
         clearResults();
         validateState();
         render();
@@ -333,7 +336,6 @@ function bindEvents() {
         state.height = nextValue;
         state.width = nextValue ? derivePairedDimension('height', nextValue) : '';
 
-        markPresetCustom();
         clearResults();
         validateState();
         render();
@@ -341,14 +343,12 @@ function bindEvents() {
 
     elements.qualitySlider.addEventListener('input', event => {
         state.quality = Number(event.target.value);
-        markPresetCustom();
         clearResults();
         render();
     });
 
     elements.prefixInput.addEventListener('input', event => {
         state.filenameComponent = event.target.value;
-        markPresetCustom();
         clearResults();
         render();
     });
@@ -360,7 +360,6 @@ function bindEvents() {
         }
 
         state.filenameMode = button.dataset.mode;
-        markPresetCustom();
         clearResults();
         render();
     });
@@ -374,7 +373,7 @@ function bindEvents() {
     });
 
     elements.actionShowOutputButton.addEventListener('click', () => {
-        void showOutputDirectoryInFinder();
+        void showOutputDirectoryInFinder(state.summary?.outputDirectory);
     });
 
     elements.previewList.addEventListener('click', event => {
@@ -578,9 +577,6 @@ function removeImage(imageId) {
     state.images = state.images.filter(image => image.id !== imageId);
     state.metadataByImageId.delete(imageId);
     syncResizeReference();
-    if (!state.images.length) {
-        markPresetCustom();
-    }
     clearResults();
     setStatus('info', t('Image removed.'));
 
@@ -1008,7 +1004,6 @@ async function chooseOutputDirectory() {
         }
 
         state.outputDirectory = path;
-        markPresetCustom();
         clearResults();
         setStatus('info', t('Output folder updated.'));
         render();
@@ -1018,13 +1013,13 @@ async function chooseOutputDirectory() {
     }
 }
 
-async function showOutputDirectoryInFinder() {
-    if (!state.outputDirectory) {
+async function showOutputDirectoryInFinder(path = state.outputDirectory) {
+    if (!path) {
         return;
     }
 
     try {
-        await invoke('show_in_finder', { path: state.outputDirectory });
+        await invoke('show_in_finder', { path });
     } catch (error) {
         setStatus('error', normaliseError(error, 'Unable to show the output folder in Finder.'));
         render();
@@ -1087,8 +1082,13 @@ async function savePresetForm() {
         const savedPreset = await invoke('save_preset', { request: buildPresetRequest() });
         upsertPreset(savedPreset);
         state.presetForm = buildPresetFormFromPreset(savedPreset);
-        state.selectedPresetId = String(savedPreset.id);
-        applyPresetToConvert(savedPreset, { showStatus: false });
+        state.convertDrafts.delete(String(savedPreset.id));
+        if (state.selectedPresetIds.length > 1) {
+            clearResults();
+            validateState();
+        } else {
+            applyPresetSelection([String(savedPreset.id)], { reload: true });
+        }
         setStatus('success', t('Preset "{name}" saved.', { name: savedPreset.name }));
     } catch (error) {
         setStatus('error', normaliseError(error, 'Unable to save preset.'));
@@ -1128,9 +1128,10 @@ async function deletePresetById(id) {
             state.presetForm = buildEmptyPresetForm({ outputDirectory: state.outputDirectory || state.defaultOutputDirectory });
         }
 
-        if (String(state.selectedPresetId) === String(id)) {
-            state.selectedPresetId = 'custom';
+        if (state.selectedPresetIds.includes(String(id))) {
+            applyPresetSelection(state.selectedPresetIds.filter(value => value !== String(id)));
         }
+        state.convertDrafts.delete(String(id));
 
         setStatus('success', t('Preset "{name}" deleted.', { name: preset.name }));
         render();
@@ -1257,7 +1258,7 @@ function appendLoadedImages(images, sourceUrl = null) {
         if (known.has(image.path)) return false;
         known.add(image.path);
         return true;
-    }).map(image => ({ id: createImageId(), ...image, sourceUrl, result: null }));
+    }).map(image => ({ id: createImageId(), ...image, sourceUrl, results: [] }));
     if (loaded.length) {
         state.images.push(...loaded);
         syncResizeReference();
@@ -1272,6 +1273,7 @@ function releaseUrlImages(images) {
 }
 
 async function handleBulkConvert() {
+    if (state.isProcessing || state.isImporting) return;
     const validationMessage = validateState();
     if (validationMessage) {
         setStatus('error', validationMessage);
@@ -1279,73 +1281,60 @@ async function handleBulkConvert() {
         return;
     }
 
-    const request = {
-        images: state.images.map(image => ({ path: image.path })),
-        format: state.format,
-        resize: {
-            width: state.resizeMode === 'width' && state.width ? Number(state.width) : null,
-            height: state.resizeMode === 'height' && state.height ? Number(state.height) : null,
-        },
-        quality: state.quality,
-        filenameComponent: state.filenameComponent,
-        filenameMode: state.filenameMode,
-        outputDir: state.outputDirectory,
-    };
-
+    const { command, args } = buildConversionCommand(state);
+    const selection = state.selectedPresetIds;
+    const multi = selection.length > 1;
+    clearResults();
     state.isProcessing = true;
-    state.status = {
-        kind: 'info',
-        text: t('Converting {images}...', { images: pluralize('image', state.images.length) }),
-    };
+    if (multi) {
+        state.conversionProgress = { completed: 0, total: args.images.length * args.presetIds.length };
+    }
     render();
 
+    let stopProgress;
     try {
-        const response = await invoke('bulk_convert_images', { request });
-        const resultsByPath = new Map(response.results.map(result => [result.inputPath, result]));
-
-        state.results = response.results;
-        state.summary = response.summary;
+        if (multi && eventApi?.listen) {
+            stopProgress = await eventApi.listen('preset-conversion-progress', event => {
+                if (!state.conversionProgress) return;
+                state.conversionProgress.completed = event.payload;
+                renderConversionActionBar(state, elements);
+            });
+        }
+        const response = await invoke(command, args);
+        const resultsByPath = new Map();
+        for (const result of response.results) {
+            if (!resultsByPath.has(result.inputPath)) resultsByPath.set(result.inputPath, []);
+            resultsByPath.get(result.inputPath).push(result);
+        }
+        state.summary = { ...response.summary, multi, outputDirectory: args.request?.outputDir };
         state.images = state.images.map(image => ({
             ...image,
-            result: resultsByPath.get(image.path) ?? null,
+            results: resultsByPath.get(image.path) ?? [],
         }));
 
-        if (response.summary.failureCount === 0) {
-            setStatus('success', buildConversionStatusText(response.summary));
-        } else if (response.summary.successCount > 0) {
-            setStatus('warning', buildConversionStatusText(response.summary));
-        } else {
-            setStatus('error', t('No images were converted. Review the results for details.'));
+        // A successful single export consumes its overrides. Keep them on
+        // failure for retries, and leave a newer selection alone.
+        if (selection.length === 1 && selection === state.selectedPresetIds && !response.summary.failureCount) {
+            selectConvertPresets(state, selection, { reload: true });
+            syncResizeReference();
         }
     } catch (error) {
         setStatus('error', normaliseError(error, 'Bulk conversion failed.'));
     } finally {
+        stopProgress?.();
+        state.conversionProgress = null;
         state.isProcessing = false;
         validateState();
         render();
     }
 }
 
-function applyPresetSelection(value) {
-    if (value === 'custom') {
-        state.selectedPresetId = 'custom';
-        render();
-        return;
-    }
-
-    if (value === 'default') {
-        applyDefaultPresetToConvert();
-        return;
-    }
-
-    const preset = findPresetById(value);
-    if (!preset) {
-        state.selectedPresetId = 'custom';
-        render();
-        return;
-    }
-
-    applyPresetToConvert(preset);
+function applyPresetSelection(ids, options) {
+    selectConvertPresets(state, ids, options);
+    if (state.images.length) syncResizeReference();
+    clearResults();
+    validateState();
+    render();
 }
 
 function applyDefaultPresetToConvert() {
@@ -1358,47 +1347,12 @@ function applyDefaultPresetToConvert() {
     state.width = '';
     state.height = '';
     syncResizeReference();
-    state.selectedPresetId = 'default';
+    state.selectedPresetIds = [];
+    state.convertDrafts.clear();
     clearResults();
     validateState();
     setStatus('info', t('Default preset applied.'));
     render();
-}
-
-function applyPresetToConvert(preset, options = {}) {
-    state.format = preset.format;
-    state.quality = Number(preset.quality);
-    state.filenameComponent = preset.filenameComponent ?? '';
-    state.filenameMode = preset.filenameMode;
-    state.outputDirectory = preset.outputDirectory;
-    applyPresetResizeToConvert(preset);
-    state.selectedPresetId = String(preset.id);
-    clearResults();
-    validateState();
-
-    if (options.showStatus !== false) {
-        setStatus('info', t('Preset "{name}" applied.', { name: preset.name }));
-    }
-
-    render();
-}
-
-function applyPresetResizeToConvert(preset) {
-    state.resizeMode = normalizeResizeMode(preset.resizeMode);
-
-    if (state.resizeMode === 'width') {
-        state.width = preset.width ? String(preset.width) : '';
-        state.height = state.width ? derivePairedDimension('width', state.width) : '';
-        return;
-    }
-
-    if (state.resizeMode === 'height') {
-        state.height = preset.height ? String(preset.height) : '';
-        state.width = state.height ? derivePairedDimension('height', state.height) : '';
-        return;
-    }
-
-    syncResizeReference();
 }
 
 function handlePresetAction(action, presetId) {
@@ -1408,7 +1362,8 @@ function handlePresetAction(action, presetId) {
     }
 
     if (action === 'apply') {
-        applyPresetToConvert(preset);
+        applyPresetSelection([String(preset.id)], { reload: true });
+        setStatus('info', t('Preset "{name}" applied.', { name: preset.name }));
         state.view = 'convert';
         render();
         return;
@@ -1530,22 +1485,7 @@ function validateMagicDirectoryForm() {
     if (!form.presetIds.length) {
         return 'Choose at least one preset to run.';
     }
-    if (form.presetIds.length > 1) {
-        const selectedPresets = form.presetIds.map(findPresetById).filter(Boolean);
-        const markers = new Set();
-        for (const preset of selectedPresets) {
-            const component = preset.filenameComponent?.trim();
-            if (!component) {
-                return t('Preset collision risk: "{name}" has no prefix or postfix.', { name: preset.name });
-            }
-            const marker = `${preset.filenameMode}:${component}`;
-            if (markers.has(marker)) {
-                return 'Preset collision risk: selected presets use the same prefix or postfix.';
-            }
-            markers.add(marker);
-        }
-    }
-    return '';
+    return validatePresetMarkers(form.presetIds.map(findPresetById).filter(Boolean));
 }
 
 function toggleMagicFormat(format) {
@@ -1695,14 +1635,15 @@ function normalizeResizeMode(value) {
     return ['width', 'height'].includes(value) ? value : 'none';
 }
 
-function markPresetCustom() {
-    state.selectedPresetId = 'custom';
-}
-
 function validateState() {
     let message = '';
 
-    if (state.resizeMode === 'width' && !isValidResizeDimension(state.width)) {
+    if (state.selectedPresetIds.length > 1) {
+        message = validatePresetMarkers(state.selectedPresetIds.map(findPresetById));
+    } else if (!state.images.length && !state.width && !state.height) {
+        // The first import supplies the initial dimensions.
+        message = '';
+    } else if (state.resizeMode === 'width' && !isValidResizeDimension(state.width)) {
         message = t('Width must be between 1 and {max}.', { max: MAX_RESIZE_DIMENSION });
     } else if (state.resizeMode === 'height' && !isValidResizeDimension(state.height)) {
         message = t('Height must be between 1 and {max}.', { max: MAX_RESIZE_DIMENSION });
@@ -1718,9 +1659,8 @@ function isValidResizeDimension(value) {
 }
 
 function clearResults() {
-    state.results = [];
     state.summary = null;
-    state.images = state.images.map(image => ({ ...image, result: null }));
+    state.images = state.images.map(image => ({ ...image, results: [] }));
     state.status = {
         kind: 'info',
         text: state.images.length ? t('Ready to convert.') : t('Choose images to begin.'),
@@ -1752,7 +1692,6 @@ function selectResizeMode(value) {
         state.width = nextHeight ? derivePairedDimension('height', nextHeight) : '';
     }
 
-    markPresetCustom();
     clearResults();
     validateState();
     render();
@@ -1769,6 +1708,7 @@ function resizeStartingValue(currentValue, referenceValue) {
 function syncResizeReference() {
     if (!state.images.length) {
         state.resizeReference = null;
+        if (state.selectedPresetIds.length) return;
         state.resizeMode = 'width';
         state.width = '';
         state.height = '';
@@ -1845,25 +1785,6 @@ function buildImportStatus(loadedCount, rejectedCount, source) {
     const skippedText = t('skipped', { count: rejectedCount });
 
     return loadedCount ? `${loadedText}. ${skippedText}.` : `${skippedText}.`;
-}
-
-function buildConversionStatusText(summary) {
-    const parts = [t('{images} converted successfully.', { images: pluralize('image', summary.successCount) })];
-
-    if (summary.failureCount > 0) {
-        parts.push(t('{images} failed.', { images: pluralize('image', summary.failureCount) }));
-    }
-
-    parts.push(buildTotalSizeChangeText(summary));
-    return parts.join(' ');
-}
-
-function buildTotalSizeChangeText(summary) {
-    const deltaBytes = Number(summary.totalDeltaBytes ?? 0);
-    const percentChange = Number(summary.totalPercentChange ?? 0);
-
-    const key = deltaBytes >= 0 ? 'Total saved: {size} ({percent}).' : 'Total larger: {size} ({percent}).';
-    return t(key, { size: formatBytes(Math.abs(deltaBytes)), percent: formatPercent(percentChange) });
 }
 
 function createImageId() {

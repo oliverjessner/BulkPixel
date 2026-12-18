@@ -159,35 +159,33 @@ button.oj-sidebar-brand {
     grid-area: settings;
 }
 
-.preset-picker {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
+.settings-preset {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--oj-space-2);
+    margin-bottom: var(--oj-space-1);
+}
+
+#export-preview {
+    margin-top: var(--oj-space-4);
+}
+
+#export-presets {
     gap: var(--oj-space-2);
 }
 
-.preset-dropdown,
-.preset-select {
-    width: 100%;
-    min-width: 0;
+.export-preset {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--oj-space-2);
 }
 
-.preset-select {
-    justify-content: space-between;
-    text-align: left;
-}
-
-.preset-select-menu {
-    min-width: min(320px, calc(100vw - var(--oj-space-4)));
-}
-
-.preset-select-menu .oj-menu-item[aria-checked='true'] {
-    background: var(--oj-accent-soft);
-    color: var(--oj-accent-text);
-}
-
-.settings-preset {
-    margin-bottom: var(--oj-space-1);
+.export-preset .preset-card-body {
+    display: grid;
+    gap: var(--oj-space-1);
+    overflow-wrap: anywhere;
 }
 
 .section-meta {
@@ -330,6 +328,10 @@ button.oj-sidebar-brand {
 .settings-stack {
     display: flex;
     flex-direction: column;
+}
+
+.settings-stack[inert] {
+    display: none;
 }
 
 .settings-panel .field-group {
@@ -927,6 +929,28 @@ button.oj-sidebar-brand {
 
     .upload-panel:has(.images-view:not([hidden])) {
         height: clamp(18rem, 60dvh, 32rem);
+    }
+
+    /* In the stacked layout the fields determine the panel height in both modes. */
+    .settings-panel {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-content: start;
+    }
+
+    .settings-stack,
+    #export-preview {
+        grid-area: 3 / 1;
+    }
+
+    .settings-stack[inert] {
+        display: flex;
+        visibility: hidden;
+    }
+
+    #export-preview {
+        contain: size;
+        overflow: auto;
     }
 }
 

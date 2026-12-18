@@ -11,7 +11,7 @@ import {
     formatPercent,
     pluralize,
 } from './formatters.js';
-import { initDropdowns } from './vendor/oli-designsystem/index.js';
+import { createMultiselect, initDropdowns } from './vendor/oli-designsystem/index.js';
 
 const presetDropdownCleanups = new WeakMap();
 const presetListSnapshots = new WeakMap();
@@ -140,10 +140,6 @@ function renderControls(state, elements) {
     elements.qualitySlider.value = String(state.quality);
     elements.qualitySlider.disabled = state.isProcessing || state.format === 'png';
     elements.qualityValue.textContent = state.format === 'png' ? t('Lossless') : String(state.quality);
-    elements.qualityHelper.textContent =
-        state.format === 'png'
-            ? t('PNG uses lossless compression and preserves 16-bit source channels. Quality disabled.')
-            : t('JPEG, WEBP and AVIF respect this setting. PNG uses lossless compression.');
 
     elements.prefixInput.value = state.filenameComponent;
     elements.prefixInput.disabled = state.isProcessing;
@@ -244,27 +240,58 @@ function renderMagicDirectoryList(state, elements) {
 }
 
 function renderPresetPicker(state, elements) {
-    const selectedValue = buildPresetSelectValue(state);
-    const isDisabled = state.isProcessing || state.presetsLoading;
-    const previous = presetPickerSnapshots.get(elements.presetSelectMenu);
-    if (previous?.presets !== state.presets || previous.language !== getLanguage()) {
-        elements.presetSelectMenu.replaceChildren(
-            buildPresetPickerItem('custom', t('Custom')),
-            buildPresetPickerItem('default', t('Default')),
-            ...state.presets.map(preset => buildPresetPickerItem(String(preset.id), preset.name)),
-        );
-        presetPickerSnapshots.set(elements.presetSelectMenu, { presets: state.presets, language: getLanguage() });
-    }
+    const { presets, selectedPresetIds: ids } = state;
+    const language = getLanguage();
+    const previous = presetPickerSnapshots.get(elements.convertPresets);
+    if (previous?.language === language && previous.presets === presets && previous.ids === ids) return;
 
-    for (const item of elements.presetSelectMenu.children) {
-        const isSelected = item.dataset.ojValue === selectedValue;
-        item.setAttribute('aria-checked', String(isSelected));
-        item.disabled = isDisabled;
-        if (isSelected) {
-            elements.presetSelectLabel.textContent = item.textContent;
-        }
+    if (previous?.language !== language) {
+        elements.presetPicker?.dispose();
+        elements.presetPicker = createMultiselect({
+            label: t('Presets'),
+            labels: {
+                placeholder: t('Custom'),
+                search: t('Search presets'),
+                searchPlaceholder: t('Search presets...'),
+                reset: t('Reset selection'),
+                empty: t('No presets saved yet.'),
+                noResults: t('No matching presets.'),
+            },
+            formatSelection(options) {
+                if (options.length > 1) return t('{count} presets selected', { count: options.length });
+                return options[0]?.label ?? t('Custom');
+            },
+        });
+        elements.convertPresets.replaceChildren(elements.presetPicker.node);
     }
-    elements.presetSelectTrigger.disabled = isDisabled;
+    const picker = elements.presetPicker;
+    if (previous?.language !== language || previous.presets !== presets) {
+        picker.setOptions(presets.map(preset => ({ value: String(preset.id), label: preset.name })));
+    }
+    const checked = picker.value();
+    if (checked.length !== ids.length || checked.some((id, index) => id !== ids[index])) {
+        picker.setValue(ids);
+    }
+    presetPickerSnapshots.set(elements.convertPresets, { presets, language, ids });
+    const multi = ids.length > 1;
+    elements.conversionFields.inert = multi;
+    elements.exportPreview.hidden = !multi;
+    elements.exportPresets.replaceChildren(
+        ...(multi ? presets.filter(preset => ids.includes(String(preset.id))).map(buildExportPreset) : []),
+    );
+}
+
+function buildExportPreset(preset) {
+    const card = document.createElement('article');
+    card.className = 'oj-panel oj-panel-compact export-preset';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'oj-icon-button';
+    remove.dataset.presetId = String(preset.id);
+    remove.setAttribute('aria-label', t('Remove {name}', { name: preset.name }));
+    remove.append(buildIcon('xmark'));
+    card.append(buildPresetDetails(preset), remove);
+    return card;
 }
 
 function renderPresetForm(state, elements) {
@@ -343,7 +370,7 @@ function renderPresetList(state, elements) {
     presetDropdownCleanups.set(elements.presetList, initDropdowns(elements.presetList));
 }
 
-function renderConversionActionBar(state, elements) {
+export function renderConversionActionBar(state, elements) {
     const actionBar = buildConversionActionBar(state);
 
     elements.statusText.textContent = actionBar.primary;
@@ -369,11 +396,16 @@ function renderConversionActionBar(state, elements) {
 export function buildConversionActionBar(state) {
     const imageCount = state.images.length;
     const hasImages = imageCount > 0;
+    const presetCount = state.selectedPresetIds?.length ?? 0;
+    const multi = presetCount > 1;
+    const fileCount = imageCount * presetCount;
     const convertLabel = state.isProcessing
         ? t('Converting...')
-        : hasImages
-          ? t('Convert {images}', { images: pluralize('Image', imageCount) })
-          : t('Convert');
+        : !hasImages
+          ? t('Convert')
+          : multi
+            ? t('Convert {count} Files', { count: fileCount })
+            : t('Convert {images}', { images: pluralize('Image', imageCount) });
     const base = {
         tone: 'info',
         primary: '',
@@ -390,7 +422,9 @@ export function buildConversionActionBar(state) {
     if (state.isProcessing) {
         return {
             ...base,
-            primary: t('Converting {images}...', { images: pluralize('image', imageCount) }),
+            primary: state.conversionProgress
+                ? t('Processing files · {completed} of {total}', state.conversionProgress)
+                : t('Converting {images}...', { images: pluralize('image', imageCount) }),
             secondary: t('Please keep BulkPixel open.'),
             showSpinner: true,
         };
@@ -433,6 +467,14 @@ export function buildConversionActionBar(state) {
         return buildConversionResultActionBar(state, base);
     }
 
+    if (hasImages && multi) {
+        return {
+            ...base,
+            primary: t('{images} × {count} presets', { images: pluralize('image', imageCount), count: presetCount }),
+            secondary: t('{count} files will be created', { count: fileCount }),
+        };
+    }
+
     if (hasImages) {
         const totalInputSize = getTotalInputSize(state.images);
         return {
@@ -469,7 +511,7 @@ function buildConversionResultActionBar(state, base) {
         return {
             ...base,
             tone: 'error',
-            primary: t('No images were converted.'),
+            primary: summary.multi ? t('No files were created.') : t('No images were converted.'),
             secondary: t('Review the errors in the image list.'),
             symbol: '×',
         };
@@ -485,20 +527,25 @@ function buildConversionResultActionBar(state, base) {
         return {
             ...base,
             tone: 'warning',
-            primary: t('{success} of {total} images converted · {failed} failed', { success: successCount, total: totalCount, failed: failureCount }),
+            primary: t(
+                summary.multi ? '{success} of {total} files created · {failed} failed' : '{success} of {total} images converted · {failed} failed',
+                { success: successCount, total: totalCount, failed: failureCount },
+            ),
             secondary: sizeComparison ? `${sizeComparison} · ${sizeChange}` : sizeChange,
             symbol: '!',
-            showFinder: true,
+            showFinder: !summary.multi,
         };
     }
 
     return {
         ...base,
         tone: 'success',
-        primary: t('{images} converted · {change}', { images: pluralize('image', successCount), change: sizeChange }),
+        primary: summary.multi
+            ? t('{count} files created · {change}', { count: successCount, change: sizeChange })
+            : t('{images} converted · {change}', { images: pluralize('image', successCount), change: sizeChange }),
         secondary: sizeComparison,
         symbol: '✓',
-        showFinder: true,
+        showFinder: !summary.multi,
     };
 }
 
@@ -586,34 +633,7 @@ function renderPreview(state, elements) {
     );
 }
 
-function buildPresetPickerItem(value, label) {
-    const item = document.createElement('button');
-    item.className = 'oj-menu-item';
-    item.type = 'button';
-    item.dataset.ojValue = value;
-    item.setAttribute('role', 'menuitemradio');
-    item.setAttribute('aria-checked', 'false');
-    item.tabIndex = -1;
-    item.textContent = label;
-    return item;
-}
-
-function buildPresetSelectValue(state) {
-    if (state.selectedPresetId === 'default') {
-        return 'default';
-    }
-
-    if (state.presets.some(preset => String(preset.id) === String(state.selectedPresetId))) {
-        return String(state.selectedPresetId);
-    }
-
-    return 'custom';
-}
-
-function buildPresetCard(preset) {
-    const card = document.createElement('article');
-    card.className = 'oj-panel oj-panel-compact preset-card preset-library-card';
-
+function buildPresetDetails(preset) {
     const body = document.createElement('div');
     body.className = 'preset-card-body';
 
@@ -628,6 +648,7 @@ function buildPresetCard(preset) {
     const filename = document.createElement('p');
     filename.className = 'oj-small oj-muted preset-card-filename';
     filename.textContent = buildPresetFilenameText(preset);
+    filename.title = filename.textContent;
 
     const output = document.createElement('span');
     output.className = 'oj-path preset-card-path';
@@ -639,6 +660,13 @@ function buildPresetCard(preset) {
 
     details.append(filename, output);
     body.append(name, summary, details);
+    return body;
+}
+
+function buildPresetCard(preset) {
+    const card = document.createElement('article');
+    card.className = 'oj-panel oj-panel-compact preset-card preset-library-card';
+    const body = buildPresetDetails(preset);
 
     const actions = document.createElement('div');
     actions.className = 'oj-inline preset-card-actions';
@@ -813,8 +841,6 @@ function buildPresetEmptyState(message) {
 }
 
 function buildPreviewCard(image, selected = false) {
-    const result = image.result;
-
     const card = document.createElement('article');
     card.className = 'oj-card oj-panel-interactive preview-card';
     card.dataset.imageId = image.id;
@@ -869,7 +895,7 @@ function buildPreviewCard(image, selected = false) {
     titleRow.append(titleContent, infoButton);
     body.append(titleRow);
 
-    if (result) {
+    for (const result of image.results) {
         body.append(buildPreviewResult(image, result));
     }
 
@@ -1260,7 +1286,9 @@ function buildPreviewResult(image, result) {
     const chip = document.createElement('span');
     const tone = buildResultTone(result);
     chip.className = `oj-badge oj-badge-${tone === 'failure' ? 'danger' : tone === 'negative' ? 'warning' : 'success'}`;
-    chip.textContent = buildResultChipText(image, result);
+    const message = buildResultChipText(image, result);
+    chip.textContent = result.presetName ? `${result.presetName} · ${message}` : message;
+    if (result.outputPath) chip.title = result.outputPath;
 
     resultElement.append(chip);
     return resultElement;

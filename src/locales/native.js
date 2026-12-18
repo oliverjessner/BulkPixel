@@ -72,6 +72,12 @@ export default {
         'Verarbeitung von {file} nach {value} Ordnerregeln gestoppt.',
     'Preset storage error: {detail}': 'Fehler beim Speichern der Vorlage: {detail}',
     'Preset database error: {detail}': 'Fehler in der Vorlagendatenbank: {detail}',
+    "Preset collision risk: '{name}' has no prefix or postfix.":
+        'Namenskonflikt möglich: „{name}“ hat kein Präfix oder Suffix.',
+    'Preset collision risk: multiple presets use the same prefix/postfix.':
+        'Namenskonflikt möglich: Mehrere Vorlagen haben dasselbe Präfix oder Suffix.',
+    'Unsupported preset format: {format}': 'Nicht unterstütztes Vorlagenformat: {format}',
+    'Unsupported preset resize mode: {mode}': 'Nicht unterstützte Größenanpassung der Vorlage: {mode}',
     'Preset not found.': 'Vorlage nicht gefunden.',
     'Output file would be written more than once: {path}': 'Die Ausgabedatei würde mehrfach geschrieben: {path}',
     'Output file already exists: {path}': 'Ausgabedatei existiert bereits: {path}',

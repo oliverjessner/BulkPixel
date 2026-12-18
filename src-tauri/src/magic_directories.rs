@@ -18,8 +18,7 @@ use crate::{
     image_pipeline::convert_images,
     models::{
         validate_multiple_preset_markers, CollisionMode, ConversionImageInput, ConversionPreset,
-        ConversionRequest, ExportFormat, MagicDirectory, MagicDirectoryEvent, ResizeOptions,
-        SaveMagicDirectoryRequest,
+        ConversionRequest, MagicDirectory, MagicDirectoryEvent, SaveMagicDirectoryRequest,
     },
     presets::{
         get_presets_by_ids, get_presets_by_ids_with_connection, open_cli_connection,
@@ -722,39 +721,17 @@ fn preset_conversion_request(
     preset: &ConversionPreset,
     overwrite: bool,
 ) -> Result<ConversionRequest, String> {
-    let format = ExportFormat::from_value(&preset.format)
-        .ok_or_else(|| format!("Unsupported preset format: {}", preset.format))?;
-    let resize = match preset.resize_mode.as_str() {
-        "width" => ResizeOptions {
-            width: preset.width,
-            height: None,
-        },
-        "height" => ResizeOptions {
-            width: None,
-            height: preset.height,
-        },
-        "none" => ResizeOptions {
-            width: None,
-            height: None,
-        },
-        mode => return Err(format!("Unsupported preset resize mode: {mode}")),
-    };
-    Ok(ConversionRequest {
-        images: vec![ConversionImageInput {
+    ConversionRequest::from_preset(
+        preset,
+        vec![ConversionImageInput {
             path: path.to_string_lossy().to_string(),
         }],
-        format,
-        resize,
-        quality: preset.quality,
-        filename_component: preset.filename_component.clone(),
-        filename_mode: preset.filename_mode.clone(),
-        output_dir: preset.output_directory.clone(),
-        collision_mode: if overwrite {
+        if overwrite {
             CollisionMode::Overwrite
         } else {
             CollisionMode::Rename
         },
-    })
+    )
 }
 
 fn matching_magic_directory<'a>(

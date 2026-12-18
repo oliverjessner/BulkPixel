@@ -117,34 +117,16 @@
                         </div>
                     </div>
 
-                    <div class="preset-picker settings-preset">
-                        <span id="preset-picker-label" class="oj-label">Preset</span>
-                        <div id="preset-dropdown" class="oj-dropdown preset-dropdown" data-oj-dropdown>
-                            <button
-                                id="preset-select"
-                                class="oj-button oj-button-secondary preset-select"
-                                type="button"
-                                data-oj-dropdown-trigger
-                                aria-labelledby="preset-picker-label preset-select-label"
-                                aria-haspopup="menu"
-                                aria-expanded="false"
-                                aria-controls="preset-select-menu"
-                            >
-                                <span id="preset-select-label" class="oj-truncate">Custom</span>
-                                <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-                            </button>
-                            <div
-                                id="preset-select-menu"
-                                class="oj-menu preset-select-menu"
-                                data-oj-dropdown-menu
-                                role="menu"
-                                aria-labelledby="preset-picker-label"
-                                hidden
-                            ></div>
-                        </div>
+                    <div class="settings-preset">
+                        <div id="convert-presets"></div>
+                        <button id="preset-default" class="oj-button oj-button-secondary" type="button">Default</button>
                     </div>
 
-                    <div class="settings-stack">
+                    <section id="export-preview" class="oj-stack" aria-labelledby="export-preview-title" hidden>
+                        <h3 id="export-preview-title" class="oj-heading-4">Export Preview</h3>
+                        <div id="export-presets" class="oj-stack"></div>
+                    </section>
+                    <div id="conversion-fields" class="settings-stack">
                         <div class="field-group">
                             <span class="oj-label">Export Format</span>
                             <div

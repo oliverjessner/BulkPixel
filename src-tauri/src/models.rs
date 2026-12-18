@@ -190,6 +190,8 @@ pub enum ContentCredentialsStatus {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversionItemResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preset_name: Option<String>,
     pub input_path: String,
     pub original_name: String,
     pub success: bool,
@@ -254,11 +256,67 @@ pub struct ConversionPreset {
     pub updated_at: String,
 }
 
+impl ConversionRequest {
+    pub fn from_preset(
+        preset: &ConversionPreset,
+        images: Vec<ConversionImageInput>,
+        collision_mode: CollisionMode,
+    ) -> Result<Self, String> {
+        let format = ExportFormat::from_value(&preset.format)
+            .ok_or_else(|| format!("Unsupported preset format: {}", preset.format))?;
+        let resize = match preset.resize_mode.as_str() {
+            "width" => ResizeOptions {
+                width: preset.width,
+                height: None,
+            },
+            "height" => ResizeOptions {
+                width: None,
+                height: preset.height,
+            },
+            "none" => ResizeOptions {
+                width: None,
+                height: None,
+            },
+            mode => return Err(format!("Unsupported preset resize mode: {mode}")),
+        };
+        Ok(ConversionRequest {
+            images,
+            format,
+            resize,
+            quality: preset.quality,
+            filename_component: preset.filename_component.clone(),
+            filename_mode: preset.filename_mode.clone(),
+            output_dir: preset.output_directory.clone(),
+            collision_mode,
+        })
+    }
+}
+
+pub(crate) fn sanitize_component(value: &str) -> String {
+    let trimmed = value.trim();
+    let mut sanitized = String::with_capacity(trimmed.len());
+
+    for character in trimmed.chars() {
+        if character.is_ascii_control()
+            || matches!(
+                character,
+                '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
+            )
+        {
+            sanitized.push('_');
+        } else {
+            sanitized.push(character);
+        }
+    }
+
+    sanitized.trim_matches(['.', ' ']).to_string()
+}
+
 pub fn validate_multiple_preset_markers(presets: &[ConversionPreset]) -> Result<(), String> {
     let mut markers = HashSet::new();
 
     for preset in presets {
-        let component = preset.filename_component.trim();
+        let component = sanitize_component(&preset.filename_component);
         if component.is_empty() {
             return Err(format!(
                 "Preset collision risk: '{}' has no prefix or postfix.",
