@@ -14,7 +14,7 @@ import { buildMetadataResults, renderApp } from './ui.js';
 import { createUrlImporter } from './url-import.js';
 import { createBrowserImports } from './browser-import.js';
 import { createAppAbout } from './about.js';
-import { closeDialog, confirmDialog, initAppHeaders, initDialogs, initDropdowns, openDialog } from './vendor/oj-designsystem/index.js';
+import { closeDialog, confirmDialog, initAppHeaders, initDialogs, initDropdowns, openDialog } from './vendor/oli-designsystem/index.js';
 
 const { invoke } = window.__TAURI__.core;
 const dialogApi = window.__TAURI__.dialog;

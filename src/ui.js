@@ -11,7 +11,7 @@ import {
     formatPercent,
     pluralize,
 } from './formatters.js';
-import { initDropdowns } from './vendor/oj-designsystem/index.js';
+import { initDropdowns } from './vendor/oli-designsystem/index.js';
 
 const presetDropdownCleanups = new WeakMap();
 const presetListSnapshots = new WeakMap();

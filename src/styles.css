@@ -2,7 +2,7 @@
     --oj-accent: #22c55e;
 }
 
-/* BulkPixel owns the desktop workspace; shared controls come from oj-designsystem. */
+/* BulkPixel owns the desktop workspace; shared controls come from oli-designsystem. */
 html,
 body {
     height: 100%;
