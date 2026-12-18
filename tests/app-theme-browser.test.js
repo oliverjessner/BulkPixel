@@ -5,8 +5,6 @@ import { appBrowser, chromePath } from './support/app-browser.mjs';
 
 const theme = page => page.$eval('html', node => node.dataset.ojTheme);
 async function openSettings(page) {
-    const inOverflow = await page.$eval('#app-settings-trigger', node => Boolean(node.closest('[data-oj-dropdown-menu][hidden]')));
-    if (inOverflow) await page.click('.oj-app-header-more [data-oj-dropdown-trigger]');
     await page.click('#app-settings-trigger');
     await page.waitForSelector('#settings-view:not([hidden])');
 }
@@ -89,10 +87,9 @@ test('shared theme follows the system, styles all views and restores a saved cho
     assert.equal(await page.evaluate(() => localStorage.getItem('bulkpixel-theme')), null);
     await page.click('[data-view="convert"]');
     await page.setViewport({width:640,height:700});
-    await page.waitForFunction(() => document.querySelector('#app-settings-trigger').closest('[data-oj-dropdown-menu]'));
     await openSettings(page);
     assert.equal(await page.$eval('#app-settings-trigger', node => node.getAttribute('aria-current')), 'page');
     assert.equal(await page.$eval('.oj-app-settings-themes input:checked', node => node.value), 'system');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await page.waitForFunction(() => document.activeElement.matches('.oj-app-header-more [data-oj-dropdown-trigger]'));
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'app-settings-trigger');
 });

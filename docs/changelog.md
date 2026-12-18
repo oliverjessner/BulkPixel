@@ -1,3 +1,8 @@
+# Unreleased
+
+- Replace the top navigation and More menu with the collapsible sidebar from `oli-designsystem` 1.1.0. The sidebar remembers its state and shows English or German labels on hover and keyboard focus.
+- Adapt the workspace to the available width and keep the watched folder status, statistics shortcut and Dock navigation accessible in both layouts.
+
 # 3.4.0
 
 - i18next languages german and english

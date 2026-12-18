@@ -13,55 +13,47 @@
         <title>BulkPixel</title>
         <script type="module" src="/main.js" defer></script>
     </head>
-    <body class="oj-app">
-        <div class="app-shell">
-            <header class="oj-app-header app-header" data-oj-app-header>
-                <button
-                    id="statistics-trigger"
-                    class="oj-button oj-button-ghost oj-app-header-brand"
-                    type="button"
-                    aria-label="BulkPixel statistics"
-                >
-                    <img class="oj-app-header-logo" src="/assets/icons/logo.png" alt="" width="32" height="32" />
-                    <span class="oj-app-header-name">BulkPixel</span>
+    <body class="oj-app" hidden>
+        <aside class="oj-sidebar" data-oj-sidebar data-oj-sidebar-storage-key="bulkpixel.sidebar.collapsed">
+            <button id="statistics-trigger" class="oj-sidebar-brand" type="button" aria-label="BulkPixel statistics">
+                <img src="/assets/icons/logo.png" alt="" width="32" height="32" />
+                <span>BulkPixel</span>
+            </button>
+            <nav class="oj-sidebar-nav" aria-label="Main view">
+                <a class="oj-nav-link" href="#convert-view" data-view="convert" aria-current="page">
+                    <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span>Convert</span>
+                </a>
+                <a class="oj-nav-link" href="#presets-view" data-view="presets">
+                    <i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Presets</span>
+                </a>
+                <a class="oj-nav-link" href="#magic-view" data-view="magic">
+                    <i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>Watched Folders</span>
+                </a>
+            </nav>
+            <div class="oj-sidebar-footer">
+                <a id="app-settings-trigger" class="oj-nav-link" href="#settings-view" data-view="settings">
+                    <i class="fa-solid fa-gear" aria-hidden="true"></i><span>Settings</span>
+                </a>
+                <button class="oj-nav-link" type="button" data-oj-sidebar-toggle>
+                    <i class="fa-solid fa-angles-left" aria-hidden="true"></i>
+                    <span class="oj-sidebar-collapse-label">Collapse sidebar</span>
+                    <span class="oj-sidebar-expand-label">Expand sidebar</span>
                 </button>
-                <div class="oj-app-header-actions">
-                  <div
-                    id="global-watcher-status"
-                    class="oj-status global-watcher-status"
-                    data-kind="idle"
-                    aria-live="polite"
-                    aria-atomic="true"
-                    title="No watched folders are configured."
-                >
-                    <span class="oj-status-dot watcher-status-dot" aria-hidden="true"></span>
-                    <span id="global-watcher-status-label" class="watcher-status-label">No watched folders</span>
-                  </div>
-                </div>
-                <nav class="oj-app-header-nav" aria-label="Main view">
-                    <div id="app-mode-toggle" class="oj-nav" data-oj-app-header-links>
-                        <a class="oj-nav-link app-mode-button" href="#convert-view" data-view="convert" aria-current="page">
-                            <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span>Convert</span>
-                        </a>
-                        <a class="oj-nav-link app-mode-button" href="#presets-view" data-view="presets">
-                            <i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Presets</span>
-                        </a>
-                        <a class="oj-nav-link app-mode-button" href="#magic-view" data-view="magic">
-                            <i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>Watched Folders</span>
-                        </a>
-                        <a id="app-settings-trigger" class="oj-nav-link app-mode-button" href="#settings-view" data-view="settings">
-                            <i class="fa-solid fa-gear" aria-hidden="true"></i><span>Settings</span>
-                        </a>
-                    </div>
-                    <div class="oj-dropdown oj-app-header-more" data-oj-dropdown hidden>
-                        <button class="oj-button oj-button-ghost" type="button" data-oj-dropdown-trigger>
-                            More <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-                        </button>
-                        <div class="oj-menu" data-oj-dropdown-menu aria-label="More navigation" hidden></div>
-                    </div>
-                </nav>
+            </div>
+        </aside>
 
-            </header>
+        <div class="app-shell">
+            <div
+                id="global-watcher-status"
+                class="oj-status global-watcher-status"
+                data-kind="idle"
+                aria-live="polite"
+                aria-atomic="true"
+                title="No watched folders are configured."
+            >
+                <span class="oj-status-dot watcher-status-dot" aria-hidden="true"></span>
+                <span id="global-watcher-status-label" class="watcher-status-label">No watched folders</span>
+            </div>
 
             <main id="convert-view" class="workspace app-view">
                 <section class="oj-panel upload-panel" aria-label="Image import and preview">
