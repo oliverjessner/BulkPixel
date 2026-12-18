@@ -58,6 +58,18 @@ test('screenshot listing and local release preview need no browser, network or p
     assert.match(bad.stderr, /Unexpected release option/);
 });
 
+test('only a local preview can skip Unreleased and still requires the latest version and notes', async () => {
+    const { validateReleaseNotes } = await import('../scripts/release-tools.mjs');
+    const published = '# 1.0.0\n\n- First release';
+    const pending = '# Unreleased\n\n- Pending changes\n\n';
+    validateReleaseNotes(published, '1.0.0');
+    validateReleaseNotes(pending + published, '1.0.0', { preview: true });
+    assert.throws(() => validateReleaseNotes(pending + published, '1.0.0'));
+    for (const notes of [pending, pending + '# 1.0.0', pending + '# 1.1.0\n- Newer\n' + published]) {
+        assert.throws(() => validateReleaseNotes(notes, '1.0.0', { preview: true }));
+    }
+});
+
 test('Homebrew recovery requires a matching published stable asset and rejects downgrades', async () => {
     const { verifiedAsset, updateCask } = await import('../scripts/release-tools.mjs');
     const plan = { tag: 'v2.1.0', version: '2.1.0', file: 'BulkPixel_2.1.0_aarch64_adhoc.dmg' };
