@@ -1,3 +1,5 @@
+# 4.0.0
+
 # 3.4.1
 
 - Select multiple presets in Convert with search, checkboxes and reset. Review the saved settings for each output and keep temporary edits when switching back to a single preset.

@@ -1,6 +1,6 @@
 [package]
 name = "bulkpixel"
-version = "3.4.1"
+version = "4.0.0"
 description = "BulkPixel desktop app"
 authors = ["oli"]
 edition = "2021"
