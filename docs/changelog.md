@@ -1,5 +1,7 @@
 # 4.0.0
 
+- Last update of the year 2026! Trying to achieve some parity across PineFetch, NO-BULLSHIT-RSS, BulkPixel, and Pitchary.
+
 # 3.4.1
 
 - Select multiple presets in Convert with search, checkboxes and reset. Review the saved settings for each output and keep temporary edits when switching back to a single preset.
