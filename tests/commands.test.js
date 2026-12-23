@@ -32,10 +32,15 @@ test('the template commands are present and local entry points resolve', () => {
     assert.equal(pkg.scripts.check, 'npm run check:static && npm test && npm run test:ui');
 });
 
-test('the desktop UI uses the pinned design system and local assets', () => {
+test('update:designsystem installs the exact version declared in dependencies', () => {
     const version = pkg.dependencies['oli-designsystem'];
     assert.match(version, /^\d+\.\d+\.\d+$/);
-    assert.ok(pkg.scripts['update:designsystem'].includes(`oli-designsystem@${version} --save-exact`));
+    const [install] = pkg.scripts['update:designsystem'].split(' && ');
+    assert.equal(install, `npm install oli-designsystem@${version} --save-exact`);
+});
+
+test('the desktop UI uses the pinned design system and local assets', () => {
+    const version = pkg.dependencies['oli-designsystem'];
     const installed = join(root, 'node_modules/oli-designsystem');
     assert.equal(JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8')).version, version);
     const vendor = join(root, 'src/vendor/oli-designsystem');
