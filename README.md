@@ -122,6 +122,8 @@ Click the BulkPixel logo at the top of the sidebar to see conversion totals, sto
 
 ## Local UI development
 
+The [architecture guide](docs/ARCHITECTURE.md) shows how the desktop app and CLI share the Rust conversion pipeline, presets and statistics.
+
 Use the versions in `.node-version` and `rust-toolchain.toml`. Run `npm ci` to install dependencies and copy `oli-designsystem` 1.1.0, its fonts, icons, licenses and i18next into the ignored `src/vendor/` directory. Both Tauri development and builds repeat this step through `prepare:app`. Use `npm run sync:design-system` to refresh local assets or `npm run update:designsystem` to reinstall the exact pin. See `node_modules/oli-designsystem/docs/COMPONENTS.md` and `docs/JS-API.md` in the same package for the public sidebar API.
 
 Run `npm run check` for static checks, unit tests, Rust tests and Chrome UI tests. Install the test browser with `npm run test:ui:install` or set `CHROME_PATH`. On macOS, `npm run build:check` compiles the desktop binary without creating an installer. Native builds require Homebrew `dav1d` and `pkgconf`.
