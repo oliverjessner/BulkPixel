@@ -39,7 +39,8 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - run: rustup toolchain install 1.94.0 --profile minimal
+      - name: Set up the pinned Rust toolchain
+        run: rustup show active-toolchain
       - run: brew install dav1d pkgconf
       - run: npm ci
       - run: npm run test:ui:install
