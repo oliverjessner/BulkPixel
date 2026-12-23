@@ -4,7 +4,7 @@
 
 # BulkPixel 🖼️
 
-[![Dependabot Updates](https://github.com/oliverjessner/BulkPixel/actions/workflows/dependabot/dependabot-updates/badge.svg)](https://github.com/oliverjessner/BulkPixel/actions/workflows/dependabot/dependabot-updates)
+[![Dependabot Updates](https://github.com/oliverjessner/BulkPixel/actions/workflows/dependabot/dependabot-updates/badge.svg)](https://github.com/oliverjessner/BulkPixel/actions/workflows/dependabot/dependabot-updates) [![CI](https://github.com/oliverjessner/BulkPixel/actions/workflows/quality.yml/badge.svg)](https://github.com/oliverjessner/BulkPixel/actions/workflows/quality.yml)
 
 BulkPixel is a batch image converter for macOS.<br>
 It converts and resizes whole batches so you can skip editing each image by hand.<br>
