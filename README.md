@@ -126,6 +126,8 @@ Use the versions in `.node-version` and `rust-toolchain.toml`. Run `npm ci` to i
 
 Run `npm run check` for static checks, unit tests, Rust tests and Chrome UI tests. Install the test browser with `npm run test:ui:install` or set `CHROME_PATH`. On macOS, `npm run build:check` compiles the desktop binary without creating an installer. Native builds require Homebrew `dav1d` and `pkgconf`.
 
+After `npm ci`, run `npm run check:docs` to check local links and images in tracked Markdown files offline. Stage new files with `git add` and match the exact capitalization in Git. The check skips external URLs and heading anchors.
+
 Run `npm run screenshots` to refresh the README images with the sidebar collapsed. Use `npm run screenshots -- --sidebar` to capture both sidebar states in light and dark mode under `scripts/screenshots/sidebar/` using the local fixtures.
 
 ## Changelog

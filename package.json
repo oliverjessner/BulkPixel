@@ -30,8 +30,9 @@
         "format:check:js": "prettier --check eslint.config.mjs \"scripts/*.mjs\" tests/commands.test.js package.json",
         "format:check:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check",
         "check:versions": "node scripts/dev-checks.mjs versions",
+        "check:docs": "node scripts/check-docs.mjs",
         "check:syntax": "node scripts/dev-checks.mjs syntax",
-        "check:static": "npm run check:versions && npm run check:syntax && npm run lint && npm run format:check",
+        "check:static": "npm run check:versions && npm run check:docs && npm run check:syntax && npm run lint && npm run format:check",
         "check:fast": "npm run check:static && npm run test:unit",
         "check": "npm run check:static && npm test && npm run test:ui",
         "test": "npm run test:unit && npm run test:rust",
@@ -76,6 +77,8 @@
         "@tauri-apps/cli": "2.13.1",
         "eslint": "10.17.0",
         "globals": "17.15.0",
+        "htmlparser2": "10.1.0",
+        "marked": "18.4.2",
         "prettier": "3.10.3"
     },
     "dependencies": {
