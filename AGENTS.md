@@ -177,7 +177,7 @@ brew install --cask bulkpixel
 
 ## Validation Checklist
 
-Use Node 26.11.1 and Rust 1.94.0 from the checked-in toolchain files. The shared command contract is documented in README.md: `npm run check:fast` runs read-only static checks and Node tests; `npm test` includes Rust tests; `npm run check` also requires the browser suites. `npm run test:ui` must fail when Chrome is missing. Install its locked browser with `npm run test:ui:install` or provide `CHROME_PATH`.
+Use Node 26.11.1 from `.node-version` and the Rust toolchain pinned in `rust-toolchain.toml`. The shared command contract is documented in README.md: `npm run check:fast` runs read-only static checks and Node tests; `npm test` includes Rust tests; `npm run check` also requires the browser suites. `npm run test:ui` must fail when Chrome is missing. Install its locked browser with `npm run test:ui:install` or provide `CHROME_PATH`.
 
 Native checks require macOS and Homebrew `dav1d`/`pkgconf`. `npm run build:check` compiles and links without installers. Keep CI checks independent of publishing.
 
