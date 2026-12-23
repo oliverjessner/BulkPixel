@@ -40,7 +40,7 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - name: Set up the pinned Rust toolchain
-        run: rustup show active-toolchain
+        run: rustup toolchain install --no-self-update
       - run: brew install dav1d pkgconf
       - run: npm ci
       - run: npm run test:ui:install
