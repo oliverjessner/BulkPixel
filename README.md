@@ -136,6 +136,8 @@ Run `npm run screenshots` to refresh the README images with the sidebar collapse
 
 See the [changelog](docs/changelog.md) for release notes and changes.
 
+The [release guide](docs/RELEASE.md) covers versioning, DMG builds, GitHub releases and Homebrew updates.
+
 ## License
 
 MIT
