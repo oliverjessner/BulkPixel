@@ -83,7 +83,7 @@
     },
     "dependencies": {
         "fetchary": "3.2.1",
-        "i18next": "27.2.13",
+        "i18next": "27.2.16",
         "oli-designsystem": "1.1.0"
     }
 }
