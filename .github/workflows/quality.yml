@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   javascript:
-    name: Static and unit checks
+    name: Node and browser checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -43,9 +43,11 @@ jobs:
       - run: npm run check:docs
       - run: npm run check:js
       - run: npm run test:unit
+      - run: npm run test:ui:install
+      - run: npm run test:ui
 
   native:
-    name: macOS browser, Rust tests and compile
+    name: macOS Rust tests and compile
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -60,8 +62,6 @@ jobs:
         run: rustup toolchain install --no-self-update
       - run: brew install dav1d pkgconf
       - run: npm ci
-      - run: npm run test:ui:install
-      - run: npm run test:ui
       - run: npm run format:check:rust
       - run: npm run lint:rust
       - run: npm run test:rust
