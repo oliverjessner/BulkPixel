@@ -130,6 +130,8 @@ Run `npm run check` for static checks, unit tests, Rust tests and Chrome UI test
 
 The [quality workflow](.github/workflows/quality.yml) runs the Chrome UI tests on Ubuntu. It sets `CHROME_PATH` to the runner's system Chrome so the browser can use its sandbox, and logs the version before testing. Rust tests and the desktop build run on macOS.
 
+If `npm run test:ui` fails, download `browser-evidence-<attempt>` from the GitHub Actions run within seven days. It contains `diagnostics.txt` and a PNG for each failed test with an available fixture page. Set `BROWSER_EVIDENCE_DIR` to capture failure screenshots locally.
+
 After `npm ci`, run `npm run check:docs` to check local links and images in tracked Markdown files offline. Stage new files with `git add` and match the exact capitalization in Git. The check skips external URLs and heading anchors.
 
 Run `npm run screenshots` to refresh the README images with the sidebar collapsed. Use `npm run screenshots -- --sidebar` to capture both sidebar states in light and dark mode under `scripts/screenshots/sidebar/` using the local fixtures.

@@ -10,8 +10,22 @@ import { puppeteer, requireChromeExecutable } from '../../scripts/ui-browser.mjs
 const root = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
 export const chromePath = requireChromeExecutable();
 
+async function captureFailure(t, page, origin) {
+    const directory = process.env.BROWSER_EVIDENCE_DIR;
+    if (!directory || !page) return;
+    try {
+        if (page.isClosed() || !page.url().startsWith(`${origin}/index.html?`)) return;
+        const name = t.name.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 100);
+        await fs.promises.mkdir(directory, { recursive: true });
+        await page.screenshot({ path: path.join(directory, `${name}.png`) });
+    } catch {
+        t.diagnostic('Could not capture the failed browser test screenshot.');
+    }
+}
+
 export async function appBrowser(t, { width = 1380, height = 1000, scenario = 'empty', initialize, colorScheme = 'light', persist = false } = {}) {
     let browser;
+    let activePage;
     const userDataDir = persist ? await fs.promises.mkdtemp(path.join(os.tmpdir(), 'bulkpixel-browser-')) : undefined;
     const server = http.createServer((request, response) => {
         const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -24,16 +38,19 @@ export async function appBrowser(t, { width = 1380, height = 1000, scenario = 'e
         fs.createReadStream(filename).pipe(response);
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const errors = [];
     t.after(async () => {
+        // The page-error assertion runs after teardown, so check those errors here too.
+        if (!t.passed || errors.length) await captureFailure(t, activePage, origin);
         await browser?.close();
         await new Promise(resolve => { server.closeAllConnections(); server.close(resolve); });
         if (userDataDir) await fs.promises.rm(userDataDir, { recursive:true, force:true });
     });
-    const origin = `http://127.0.0.1:${server.address().port}`;
-    const errors = [];
     async function launchPage() {
         browser = await puppeteer.launch({ executablePath:chromePath, headless:true, userDataDir });
         const page = await browser.newPage();
+        activePage = page;
         await page.setViewport({ width, height });
         await page.emulateMediaFeatures([{ name:'prefers-color-scheme', value:colorScheme }]);
         page.on('pageerror', error => errors.push(error.message));

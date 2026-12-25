@@ -44,11 +44,36 @@ jobs:
       - run: npm run check:js
       - run: npm run test:unit
       - name: Run UI tests with Ubuntu's sandboxed Chrome
+        id: browser_tests
+        shell: bash
         env:
           CHROME_PATH: /usr/bin/google-chrome
+          BROWSER_EVIDENCE_DIR: ${{ runner.temp }}/browser-evidence
         run: |
           "$CHROME_PATH" --version
-          npm run test:ui
+          npm run test:ui 2>&1 | tee "$RUNNER_TEMP/browser-tests.log"
+      - name: Summarize browser failure
+        if: failure() && steps.browser_tests.outcome == 'failure'
+        run: |
+          mkdir -p "$RUNNER_TEMP/browser-evidence"
+          {
+            echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+            echo "Commit $GITHUB_SHA"
+            echo "test:ui ${{ steps.browser_tests.outcome }}"
+            echo "Node $(node --version)"
+            /usr/bin/google-chrome --version
+            # Keep source locations and error types, never raw browser output.
+            grep -Eo '(scripts|tests?)/[A-Za-z0-9_./-]+\.m?js:[0-9]+(:[0-9]+)?|[A-Za-z]+Error|ERR_[A-Z_]+' "$RUNNER_TEMP/browser-tests.log" | sort -u || true
+          } > "$RUNNER_TEMP/browser-evidence/diagnostics.txt"
+      - name: Upload browser failure evidence
+        if: failure() && steps.browser_tests.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-evidence-${{ github.run_attempt }}
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/browser-evidence/diagnostics.txt
+            ${{ runner.temp }}/browser-evidence/*.png
 
   native:
     name: macOS Rust tests and compile
