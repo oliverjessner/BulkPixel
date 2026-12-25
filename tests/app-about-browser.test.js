@@ -24,7 +24,6 @@ test('one shared About modal uses Tauri metadata, contains focus, inherits theme
     await page.click('.oj-app-settings button');
     await page.waitForSelector('.oj-about-modal[open] .oj-about-panel');
     const panel = await page.$('.oj-about-modal .oj-about-panel');
-    assert.fail('Controlled browser evidence failure');
     assert.deepEqual(await panel.$$eval('button', nodes => nodes.map(node => node.textContent.trim())), ['Website', 'Source code', 'Close']);
     assert.equal(await panel.evaluate(node => getComputedStyle(node).borderTopWidth), '0px', 'only the library dialog supplies a frame');
     assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Close');
