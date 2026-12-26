@@ -134,6 +134,8 @@ If `npm run test:ui` fails, download `browser-evidence-<attempt>` from the GitHu
 
 After `npm ci`, run `npm run check:docs` to check local links and images in tracked Markdown files offline. Stage new files with `git add` and match the exact capitalization in Git. The check skips external URLs and heading anchors.
 
+For changes limited to `README.md`, `AGENTS.md` or Markdown files directly under `docs/`, CI checks all local documentation links and runs Prettier on the changed files. The Quality Gate requires both checks to pass. Changes to `docs/changelog.md` (release notes) or `docs/CLI.md` (CLI help), mixed changes, manual runs and unknown change sets trigger the full suite.
+
 Run `npm run screenshots` to refresh the README images with the sidebar collapsed. Use `npm run screenshots -- --sidebar` to capture both sidebar states in light and dark mode under `scripts/screenshots/sidebar/` using the local fixtures.
 
 ## Changelog
