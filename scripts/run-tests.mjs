@@ -21,7 +21,8 @@ try {
             const { requireChromeExecutable } = await import('./ui-browser.mjs');
             env.CHROME_PATH = requireChromeExecutable();
         }
-        const result = spawnSync(process.execPath, ['--test', ...files], { cwd: root, env, stdio: 'inherit' });
+        const flags = mode === 'unit' ? ['--test', '--test-timeout=30000'] : ['--test'];
+        const result = spawnSync(process.execPath, [...flags, ...files], { cwd: root, env, stdio: 'inherit' });
         if (result.error) throw result.error;
         process.exitCode = result.status ?? 1;
     }
