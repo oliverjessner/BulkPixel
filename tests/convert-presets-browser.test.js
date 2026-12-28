@@ -25,8 +25,9 @@ test('Convert keeps the picker open and restores single and custom drafts across
     await page.click(choice(1));
     assert.equal(await value(page, search), 'weB');
     assert.equal(await text(page, trigger), 'Website WEBP');
-    await page.keyboard.press('Escape');
+    await page.press(search, 'Escape');
     assert.equal(await value(page, '#width-input'), '1600');
+    await page.press('#prefix-input', 'End');
     await page.type('#prefix-input', '-draft');
     assert.equal(await text(page, trigger), 'Website WEBP');
     await page.click(trigger);
@@ -40,7 +41,7 @@ test('Convert keeps the picker open and restores single and custom drafts across
     assert.equal(await text(page, trigger), '3 presets selected');
     assert.equal(await page.$eval('#conversion-fields', node => node.getClientRects().length), 0);
     assert.deepEqual(await panelBounds(page), bounds);
-    await page.keyboard.press('Escape');
+    await page.press(search, 'Escape');
     const cards = await page.$$eval('.export-preset', nodes => nodes.map(n => n.innerText));
     assert.equal(cards.length, 3);
     assert.match(cards[0], /Website WEBP.*WEBP · Width 1600 px · Q86.*Postfix -web.*Pictures\/Exports/s);
@@ -61,7 +62,7 @@ test('Convert keeps the picker open and restores single and custom drafts across
     assert.equal(await text(page, trigger), 'Custom');
     await page.click(choice(1));
     assert.equal(await value(page, '#prefix-input'), '-web');
-    await page.keyboard.press('Escape');
+    await page.press(search, 'Escape');
     await page.click('#preset-default');
     assert.equal(await text(page, trigger), 'Custom');
     assert.equal(await value(page, '#prefix-input'), '');
@@ -94,7 +95,7 @@ test('multi-export sends only original paths and IDs, tracks progress, and shows
     await page.click(trigger);
     await page.click(choice(1));
     await page.click(choice(2));
-    await page.keyboard.press('Escape');
+    await page.press(search, 'Escape');
     assert.equal(await text(page, trigger), '2 Vorlagen ausgewählt');
     assert.equal(await text(page, '#export-preview-title'), 'Exportvorschau');
     assert.equal(await text(page, '#convert-button'), `${count * 2} Dateien konvertieren`);
@@ -135,7 +136,7 @@ test('conflicts disable conversion, and a backend rejection leaves the selection
     assert.equal(await page.$eval('#convert-button', n => n.disabled), true);
     await page.click(choice(3));
     await page.click(choice(2));
-    await page.keyboard.press('Escape');
+    await page.press(search, 'Escape');
     await page.click('#convert-button');
     await page.waitForFunction(() => document.querySelector('#status-text').textContent.includes('test.webp'));
     await page.click(trigger);
@@ -151,7 +152,7 @@ test('stacked panels retain their size and hidden fields are inert during multi-
     await page.click(trigger);
     await page.click(choice(1));
     await page.click(choice(2));
-    await page.keyboard.press('Escape');
+    await page.press(search, 'Escape');
     assert.deepEqual(await dimensions(), original);
     assert.equal(await page.$eval('#conversion-fields', n => n.inert && !n.checkVisibility({ visibilityProperty: true })), true);
     assert.equal(await page.$eval('#export-preview', n => n.clientHeight > 0 && n.scrollWidth <= n.clientWidth), true);
@@ -178,7 +179,8 @@ test('single-preset overrides last for one successful export and Finder opens th
     });
     await page.click(trigger);
     await page.click(choice(1));
-    await page.keyboard.press('Escape');
+    await page.press(search, 'Escape');
+    await page.press('#prefix-input', 'End');
     await page.type('#prefix-input', '-once');
     await page.click('#choose-folder-button');
     await page.click('#convert-button');

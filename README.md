@@ -126,11 +126,13 @@ The [architecture guide](docs/ARCHITECTURE.md) shows how the desktop app and CLI
 
 Use the versions in `.node-version` and `rust-toolchain.toml`. Run `npm ci` to install dependencies and copy `oli-designsystem` 1.1.0, its fonts, icons, licenses and i18next into the ignored `src/vendor/` directory. Both Tauri development and builds repeat this step through `prepare:app`. Use `npm run sync:design-system` to refresh local assets or `npm run update:designsystem` to reinstall the exact pin. See `node_modules/oli-designsystem/docs/COMPONENTS.md` and `docs/JS-API.md` in the same package for the public sidebar API.
 
-Run `npm run check` for static checks, unit tests, Rust tests and Chrome UI tests. Install the test browser with `npm run test:ui:install` or set `CHROME_PATH`. On macOS, `npm run build:check` compiles the desktop binary without creating an installer. Native builds require Homebrew `dav1d` and `pkgconf`.
+Run `npm run check` for static checks, unit tests, Rust tests and UI tests in both Chrome and WebKit. Install both browsers with `npm run test:ui:install`. If you already have Chrome, set `CHROME_PATH` and run `npx playwright install webkit`. On Linux, add `--with-deps` to install WebKit’s system libraries. On macOS, `npm run build:check` compiles the desktop binary without creating an installer. Native builds require Homebrew `dav1d` and `pkgconf`.
 
-The [quality workflow](.github/workflows/quality.yml) runs the Chrome UI tests on Ubuntu. It sets `CHROME_PATH` to the runner's system Chrome so the browser can use its sandbox, and logs the version before testing. Rust tests and the desktop build run on macOS.
+The [quality workflow](.github/workflows/quality.yml) runs the same Playwright suites on Ubuntu using the runner's sandboxed Chrome and the WebKit build pinned by Playwright. Both engines must pass. Rust tests and the desktop build run on macOS.
 
-If `npm run test:ui` fails, download `browser-evidence-<attempt>` from the GitHub Actions run within seven days. It contains `diagnostics.txt` and a PNG for each failed test with an available fixture page. Set `BROWSER_EVIDENCE_DIR` to capture failure screenshots locally.
+If `npm run test:ui` fails, download `browser-evidence-<attempt>` from the GitHub Actions run within seven days. It contains `diagnostics.txt` and an engine-prefixed PNG for each failed test with an available fixture page. Set `BROWSER_EVIDENCE_DIR` to capture failure screenshots locally.
+
+Use `npm run format:check:js` to check the desktop frontend and browser extension, or `npm run format:js` to format them. Both commands exclude generated files in `src/vendor/`.
 
 After `npm ci`, run `npm run check:docs` to check local links and images in tracked Markdown files offline. Stage new files with `git add` and match the exact capitalization in Git. The check skips external URLs and heading anchors.
 
