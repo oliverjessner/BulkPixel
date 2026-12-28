@@ -76,15 +76,15 @@
         "@eslint/js": "10.0.1",
         "@tauri-apps/cli": "2.13.1",
         "eslint": "10.17.0",
-        "globals": "17.15.0",
+        "globals": "17.15.1",
         "htmlparser2": "12.0.0",
-        "marked": "18.4.2",
+        "marked": "18.4.4",
         "playwright": "1.66.1",
         "prettier": "3.10.3"
     },
     "dependencies": {
         "fetchary": "3.2.1",
-        "i18next": "27.2.13",
+        "i18next": "27.2.16",
         "oli-designsystem": "1.1.0"
     }
 }
