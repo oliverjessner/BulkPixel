@@ -34,13 +34,14 @@ export function renderApp(state, elements) {
 function renderGlobalWatcherStatus(state, elements) {
     const watcherStatus = buildGlobalWatcherStatus(state);
     elements.globalWatcherStatus.dataset.kind = watcherStatus.kind;
-    const activeTone = watcherStatus.kind === 'error'
-        ? 'error'
-        : watcherStatus.kind === 'watching'
-          ? 'success'
-          : watcherStatus.kind === 'processing'
-            ? 'info'
-            : '';
+    const activeTone =
+        watcherStatus.kind === 'error'
+            ? 'error'
+            : watcherStatus.kind === 'watching'
+              ? 'success'
+              : watcherStatus.kind === 'processing'
+                ? 'info'
+                : '';
     for (const tone of ['success', 'error', 'info']) {
         elements.globalWatcherStatus.classList.toggle(`oj-status-${tone}`, activeTone === tone);
     }
@@ -69,7 +70,9 @@ export function buildGlobalWatcherStatus(state) {
     if (state.magicDirectoryChangeDetected) {
         return {
             kind: 'processing',
-            label: activeCount ? t('Processing · {folders}', { folders: pluralize('folder', activeCount) }) : t('Processing'),
+            label: activeCount
+                ? t('Processing · {folders}', { folders: pluralize('folder', activeCount) })
+                : t('Processing'),
             detail: activityText(activity) || t('Processing files from watched folders.'),
             activeCount,
         };
@@ -106,11 +109,7 @@ function renderControls(state, elements) {
     elements.dropzone.hidden = hasImages;
     elements.imagesView.hidden = !hasImages;
     elements.loadedDropOverlay.hidden = !hasImages || !state.dragActive;
-    elements.dropzone.dataset.ojState = state.dragActive
-        ? 'drag-active'
-        : state.isImporting
-          ? 'loading'
-          : 'idle';
+    elements.dropzone.dataset.ojState = state.dragActive ? 'drag-active' : state.isImporting ? 'loading' : 'idle';
     elements.dropzone.disabled = state.isProcessing || state.isImporting;
     elements.dropzone.setAttribute('aria-disabled', String(elements.dropzone.disabled));
     elements.chooseImagesButton.disabled = elements.dropzone.disabled;
@@ -199,13 +198,11 @@ function renderMagicDirectoryForm(state, elements) {
 
     if (!state.presets.length) {
         elements.magicPresetOptions.replaceChildren(
-            buildPresetEmptyState(t('Create a preset before adding a watched folder.')),
+            buildPresetEmptyState(t('Create a preset before adding a watched folder.'))
         );
     } else {
         elements.magicPresetOptions.replaceChildren(
-            ...state.presets.map(preset =>
-                buildMagicPresetOption(preset, form.presetIds.includes(preset.id), isSaving),
-            ),
+            ...state.presets.map(preset => buildMagicPresetOption(preset, form.presetIds.includes(preset.id), isSaving))
         );
     }
 
@@ -235,7 +232,7 @@ function renderMagicDirectoryList(state, elements) {
         return;
     }
     elements.magicList.replaceChildren(
-        ...state.magicDirectories.map(directory => buildMagicDirectoryCard(directory, state.presets)),
+        ...state.magicDirectories.map(directory => buildMagicDirectoryCard(directory, state.presets))
     );
 }
 
@@ -277,7 +274,7 @@ function renderPresetPicker(state, elements) {
     elements.conversionFields.inert = multi;
     elements.exportPreview.hidden = !multi;
     elements.exportPresets.replaceChildren(
-        ...(multi ? presets.filter(preset => ids.includes(String(preset.id))).map(buildExportPreset) : []),
+        ...(multi ? presets.filter(preset => ids.includes(String(preset.id))).map(buildExportPreset) : [])
     );
 }
 
@@ -339,13 +336,21 @@ function renderPresetForm(state, elements) {
     elements.presetChooseFolderButton.disabled = isSaving;
     elements.presetResetButton.disabled = isSaving;
     elements.presetSaveButton.disabled = isSaving;
-    elements.presetSaveButton.textContent = isSaving ? t('Saving Preset...') : form.id ? t('Update Preset') : t('Save Preset');
+    elements.presetSaveButton.textContent = isSaving
+        ? t('Saving Preset...')
+        : form.id
+          ? t('Update Preset')
+          : t('Save Preset');
 }
 
 function renderPresetList(state, elements) {
     elements.presetCount.textContent = String(state.presets.length);
     const previous = presetListSnapshots.get(elements.presetList);
-    if (previous?.presets === state.presets && previous.loading === state.presetsLoading && previous.language === getLanguage()) {
+    if (
+        previous?.presets === state.presets &&
+        previous.loading === state.presetsLoading &&
+        previous.language === getLanguage()
+    ) {
         return;
     }
     presetDropdownCleanups.get(elements.presetList)?.();
@@ -377,9 +382,11 @@ export function renderConversionActionBar(state, elements) {
     elements.statusText.dataset.ojKind = actionBar.tone;
     elements.statusMeta.textContent = actionBar.secondary;
     elements.statusMeta.hidden = !actionBar.secondary;
-    elements.statusSymbol.replaceChildren(...(actionBar.symbol ? [buildIcon(
-        actionBar.tone === 'success' ? 'check' : actionBar.tone === 'error' ? 'xmark' : 'exclamation',
-    )] : []));
+    elements.statusSymbol.replaceChildren(
+        ...(actionBar.symbol
+            ? [buildIcon(actionBar.tone === 'success' ? 'check' : actionBar.tone === 'error' ? 'xmark' : 'exclamation')]
+            : [])
+    );
     elements.statusSymbol.dataset.ojKind = actionBar.tone;
     elements.statusSymbol.hidden = !actionBar.symbol;
     elements.statusSpinner.hidden = !actionBar.showSpinner;
@@ -415,8 +422,7 @@ export function buildConversionActionBar(state) {
         showClear: hasImages,
         showFinder: false,
         convertLabel,
-        convertDisabled:
-            state.isProcessing || state.isImporting || !hasImages || Boolean(state.validationMessage),
+        convertDisabled: state.isProcessing || state.isImporting || !hasImages || Boolean(state.validationMessage),
     };
 
     if (state.isProcessing) {
@@ -519,7 +525,7 @@ function buildConversionResultActionBar(state, base) {
 
     const sizeChange = buildSummaryDeltaText(
         Number(summary.totalDeltaBytes ?? 0),
-        Number(summary.totalPercentChange ?? 0),
+        Number(summary.totalPercentChange ?? 0)
     );
     const sizeComparison = buildSizeComparison(summary);
 
@@ -528,8 +534,10 @@ function buildConversionResultActionBar(state, base) {
             ...base,
             tone: 'warning',
             primary: t(
-                summary.multi ? '{success} of {total} files created · {failed} failed' : '{success} of {total} images converted · {failed} failed',
-                { success: successCount, total: totalCount, failed: failureCount },
+                summary.multi
+                    ? '{success} of {total} files created · {failed} failed'
+                    : '{success} of {total} images converted · {failed} failed',
+                { success: successCount, total: totalCount, failed: failureCount }
             ),
             secondary: sizeComparison ? `${sizeComparison} · ${sizeChange}` : sizeChange,
             symbol: '!',
@@ -558,11 +566,7 @@ export function buildConversionJobSummary(state) {
 }
 
 export function buildInputFormatSummary(images) {
-    const formats = new Set(
-        images
-            .map(image => normalizeFormatLabel(image.fileType))
-            .filter(Boolean),
-    );
+    const formats = new Set(images.map(image => normalizeFormatLabel(image.fileType)).filter(Boolean));
 
     if (formats.size !== 1) {
         return t('Mixed');
@@ -603,7 +607,9 @@ export function buildResizeSummary(state) {
 }
 
 function normalizeFormatLabel(value) {
-    const format = String(value ?? '').trim().toUpperCase();
+    const format = String(value ?? '')
+        .trim()
+        .toUpperCase();
     return format === 'JPG' ? 'JPEG' : format;
 }
 
@@ -625,11 +631,8 @@ function renderPreview(state, elements) {
 
     elements.previewList.replaceChildren(
         ...state.images.map(image =>
-            buildPreviewCard(
-                image,
-                Boolean(state.inspector?.open && state.inspector.imageId === image.id),
-            ),
-        ),
+            buildPreviewCard(image, Boolean(state.inspector?.open && state.inspector.imageId === image.id))
+        )
     );
 }
 
@@ -697,7 +700,7 @@ function buildPresetCard(preset) {
     menu.append(
         buildPresetMenuItem('edit', preset.id, t('Edit')),
         buildPresetMenuItem('duplicate', preset.id, t('Duplicate')),
-        buildPresetMenuItem('delete', preset.id, t('Delete'), true),
+        buildPresetMenuItem('delete', preset.id, t('Delete'), true)
     );
 
     menuWrap.append(menuTrigger, menu);
@@ -811,7 +814,7 @@ function buildMagicDirectoryCard(directory, presets) {
     actions.className = 'oj-cluster magic-directory-actions';
     actions.append(
         buildMagicActionButton('edit', directory.id, t('Edit'), directory.name),
-        buildMagicActionButton('delete', directory.id, t('Delete'), directory.name),
+        buildMagicActionButton('delete', directory.id, t('Delete'), directory.name)
     );
     card.append(header, path, metadata, actions);
     return card;
@@ -919,9 +922,10 @@ function renderImageInspector(state, elements) {
         return;
     }
 
-    const content = inspector.view === 'all'
-        ? buildAllMetadataView(inspector)
-        : buildInspectorSummary(image, inspector, state.images);
+    const content =
+        inspector.view === 'all'
+            ? buildAllMetadataView(inspector)
+            : buildInspectorSummary(image, inspector, state.images);
     elements.imageInspectorBody.replaceChildren(content);
 }
 
@@ -961,9 +965,11 @@ function buildInspectorSummary(image, inspector, images) {
         [t('File size'), formatBytes(image.fileSize)],
         metadata?.general?.bitDepth && [t('Bit depth'), `${metadata.general.bitDepth} bit`],
         metadata?.general?.channels && [t('Channels'), String(metadata.general.channels)],
-        metadata?.general?.animated !== null
-            && metadata?.general?.animated !== undefined
-            && [t('Animation'), metadata.general.animated ? t('Yes') : t('No')],
+        metadata?.general?.animated !== null &&
+            metadata?.general?.animated !== undefined && [
+                t('Animation'),
+                metadata.general.animated ? t('Yes') : t('No'),
+            ],
         metadata?.general?.frameCount && [t('Frames'), String(metadata.general.frameCount)],
     ].filter(Boolean);
     container.append(buildInspectorSection(t('General'), generalRows));
@@ -979,9 +985,8 @@ function buildInspectorSummary(image, inspector, images) {
                         : t('None embedded')
                     : t('Not detected'),
             ],
-            metadata.color.alpha !== null
-                && metadata.color.alpha !== undefined
-                && [t('Alpha'), metadata.color.alpha ? t('Yes') : t('No')],
+            metadata.color.alpha !== null &&
+                metadata.color.alpha !== undefined && [t('Alpha'), metadata.color.alpha ? t('Yes') : t('No')],
         ].filter(Boolean);
         container.append(buildInspectorSection(t('Color'), colorRows));
         container.append(buildMetadataSummarySection(metadata));
@@ -1090,7 +1095,7 @@ function buildMetadataSummarySection(metadata) {
     accordions.append(
         buildMetadataAccordion('EXIF', metadata.exif),
         buildMetadataAccordion('IPTC', metadata.iptc),
-        buildMetadataAccordion('XMP', metadata.xmp),
+        buildMetadataAccordion('XMP', metadata.xmp)
     );
     section.append(accordions);
     return section;
@@ -1145,14 +1150,27 @@ function metadataGroupSummary(group) {
 
 function selectReadableEntries(entries) {
     const preferred = [
-        'make', 'model', 'lens model', 'date time original', 'exposure time', 'f number',
-        'photographic sensitivity', 'iso', 'focal length', 'orientation', 'creator',
-        'copyright', 'headline', 'caption', 'creator tool', 'rating', 'label',
-        'gps latitude', 'gps longitude',
+        'make',
+        'model',
+        'lens model',
+        'date time original',
+        'exposure time',
+        'f number',
+        'photographic sensitivity',
+        'iso',
+        'focal length',
+        'orientation',
+        'creator',
+        'copyright',
+        'headline',
+        'caption',
+        'creator tool',
+        'rating',
+        'label',
+        'gps latitude',
+        'gps longitude',
     ];
-    const selected = entries.filter(entry =>
-        preferred.some(label => entry.label.toLocaleLowerCase() === label),
-    );
+    const selected = entries.filter(entry => preferred.some(label => entry.label.toLocaleLowerCase() === label));
     return (selected.length ? selected : entries).slice(0, 10);
 }
 
@@ -1183,10 +1201,9 @@ function buildPrivacySection(privacy) {
 }
 
 function buildContentCredentialsSection(credentials) {
-    const section = buildInspectorSection(
-        t('Content Credentials'),
-        [['C2PA', credentials.status === 'notChecked' ? t('Not checked') : credentials.status]],
-    );
+    const section = buildInspectorSection(t('Content Credentials'), [
+        ['C2PA', credentials.status === 'notChecked' ? t('Not checked') : credentials.status],
+    ]);
     const helper = document.createElement('p');
     helper.className = 'oj-helper image-inspector-section-helper';
     helper.textContent = localizedMessage(credentials.summary);
@@ -1216,7 +1233,7 @@ function buildAllMetadataView(inspector) {
     modeToggle.setAttribute('aria-label', t('Metadata labels'));
     modeToggle.append(
         buildMetadataModeOption('readable', t('Readable'), inspector.metadataMode),
-        buildMetadataModeOption('raw', t('Raw'), inspector.metadataMode),
+        buildMetadataModeOption('raw', t('Raw'), inspector.metadataMode)
     );
 
     container.append(backButton, search, modeToggle, buildMetadataResults(inspector));
@@ -1254,10 +1271,7 @@ export function buildMetadataResults(inspector) {
         rows.className = 'oj-key-value image-metadata-rows all-metadata-rows';
         for (const entry of groupEntries) {
             rows.append(
-                buildMetadataRow(
-                    inspector.metadataMode === 'raw' ? entry.key : metadataLabel(entry.label),
-                    entry.value,
-                ),
+                buildMetadataRow(inspector.metadataMode === 'raw' ? entry.key : metadataLabel(entry.label), entry.value)
             );
         }
         section.append(heading, rows);
@@ -1386,10 +1400,12 @@ function buildResultChipText(image, result) {
         formatBytes(result.convertedSize),
     ].join(' · ');
     const delta = Number(result.deltaBytes);
-    const change = result.deltaBytes == null || result.percentChange == null
-        ? localizedMessage(result.message)
-        : t(delta >= 0 ? '{size} saved ({percent})' : '{size} larger ({percent})', {
-            size: formatBytes(Math.abs(delta)), percent: formatPercent(result.percentChange),
-        });
+    const change =
+        result.deltaBytes == null || result.percentChange == null
+            ? localizedMessage(result.message)
+            : t(delta >= 0 ? '{size} saved ({percent})' : '{size} larger ({percent})', {
+                  size: formatBytes(Math.abs(delta)),
+                  percent: formatPercent(result.percentChange),
+              });
     return `${output} · ${change}`;
 }

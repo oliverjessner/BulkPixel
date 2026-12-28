@@ -65,7 +65,9 @@
                                 JPEG · PNG · WEBP · AVIF · SVG · HEIC · TIFF · GIF · JPEG XL · JPEG 2000 · ICO
                             </p>
                             <div class="import-actions dropzone-choose">
-                                <button id="choose-images-button" class="oj-button oj-button-primary" type="button">Choose Images</button>
+                                <button id="choose-images-button" class="oj-button oj-button-primary" type="button">
+                                    Choose Images
+                                </button>
                                 <button class="oj-button oj-button-secondary" type="button" data-add-from-url>
                                     <i class="fa-solid fa-link" aria-hidden="true"></i> Add from URL
                                 </button>
@@ -97,7 +99,11 @@
                                 >
                                     <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Images
                                 </button>
-                                <button class="oj-button oj-button-secondary oj-button-compact" type="button" data-add-from-url>
+                                <button
+                                    class="oj-button oj-button-secondary oj-button-compact"
+                                    type="button"
+                                    data-add-from-url
+                                >
                                     <i class="fa-solid fa-link" aria-hidden="true"></i> Add from URL
                                 </button>
                             </div>
@@ -824,17 +830,32 @@
             </footer>
         </div>
 
-        <dialog id="url-import-dialog" class="oj-dialog url-import-dialog" data-oj-dialog
-            aria-labelledby="url-import-title" aria-describedby="url-import-description">
+        <dialog
+            id="url-import-dialog"
+            class="oj-dialog url-import-dialog"
+            data-oj-dialog
+            aria-labelledby="url-import-title"
+            aria-describedby="url-import-description"
+        >
             <div class="oj-dialog-header">
                 <h2 id="url-import-title" class="oj-dialog-title">Import Images from URLs</h2>
             </div>
             <div class="oj-dialog-body url-import-body">
-                <p id="url-import-description" class="oj-body-muted">Paste image or website URLs, one per line. Websites import all images found by Fetchary. Direct image URLs download immediately.</p>
+                <p id="url-import-description" class="oj-body-muted">
+                    Paste image or website URLs, one per line. Websites import all images found by Fetchary. Direct
+                    image URLs download immediately.
+                </p>
                 <label class="oj-label oj-sr-only" for="url-import-input">Image or website URLs</label>
-                <textarea id="url-import-input" class="oj-textarea" rows="5" maxlength="819200"
-                    placeholder="https://example.com/image.jpg&#10;https://example.com/gallery" spellcheck="false" autocapitalize="off"
-                    aria-describedby="url-import-validation"></textarea>
+                <textarea
+                    id="url-import-input"
+                    class="oj-textarea"
+                    rows="5"
+                    maxlength="819200"
+                    placeholder="https://example.com/image.jpg&#10;https://example.com/gallery"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    aria-describedby="url-import-validation"
+                ></textarea>
                 <p id="url-import-validation" class="oj-helper" aria-live="polite"></p>
                 <details class="url-import-settings">
                     <summary class="oj-caption">Download settings</summary>
@@ -846,9 +867,13 @@
                 <p id="url-import-summary" class="oj-helper" role="status" aria-live="polite" hidden></p>
             </div>
             <div class="oj-dialog-footer">
-                <button id="url-import-retry" class="oj-button oj-button-secondary" type="button" hidden>Retry Failed Images</button>
+                <button id="url-import-retry" class="oj-button oj-button-secondary" type="button" hidden>
+                    Retry Failed Images
+                </button>
                 <button id="url-import-cancel" class="oj-button oj-button-ghost" type="button">Cancel</button>
-                <button id="url-import-submit" class="oj-button oj-button-primary" type="button" disabled>Import Images</button>
+                <button id="url-import-submit" class="oj-button oj-button-primary" type="button" disabled>
+                    Import Images
+                </button>
             </div>
         </dialog>
 
