@@ -37,7 +37,8 @@ export default {
     'Processing files · {completed} of {total}': 'Dateien werden verarbeitet · {completed} von {total}',
     'No files were created.': 'Keine Dateien erstellt.',
     '{count} files created · {change}': '{count} Dateien erstellt · {change}',
-    '{success} of {total} files created · {failed} failed': '{success} von {total} Dateien erstellt · {failed} fehlgeschlagen',
+    '{success} of {total} files created · {failed} failed':
+        '{success} von {total} Dateien erstellt · {failed} fehlgeschlagen',
     'No presets saved yet.': 'Noch keine Vorlagen gespeichert.',
     'Converting...': 'Konvertierung läuft …',
     'Please keep BulkPixel open.': 'Bitte lass BulkPixel geöffnet.',
