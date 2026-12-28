@@ -83,7 +83,7 @@
         "prettier": "3.10.3"
     },
     "dependencies": {
-        "fetchary": "3.2.1",
+        "fetchary": "4.0.0",
         "i18next": "27.2.16",
         "oli-designsystem": "1.1.0"
     }
