@@ -12,7 +12,7 @@ async function checkLayout(page, collapsed) {
         await Promise.all(
             document
                 .querySelector('[data-oj-sidebar]')
-                .getAnimations()
+                .getAnimations({ subtree: true })
                 .map(animation => animation.finished)
         );
     });
@@ -72,7 +72,7 @@ test('sidebar retains the active view, watcher status, statistics and Dock focus
         { width: 1380, height: 1000 },
         { width: 640, height: 640 },
     ]) {
-        await page.setViewport(viewport);
+        await page.setViewportSize(viewport);
         const initialWidth = await checkLayout(page, false);
         for (const collapsed of [false, true]) {
             if (collapsed) await page.click(toggle);
@@ -165,7 +165,7 @@ test('keyboard collapse, translated tooltips and the saved preference survive a 
         )
     );
     await page.keyboard.press('Escape');
-    await page.waitForSelector(tooltip, { hidden: true });
+    await page.waitForSelector(tooltip, { state: 'hidden' });
     await page.click('#app-settings-trigger');
     await page.click('.oj-app-settings input[value="de"] + span');
     await page.focus('[data-view="magic"]');
@@ -184,5 +184,5 @@ test('keyboard collapse, translated tooltips and the saved preference survive a 
     await checkLayout(page, false);
     assert.equal(await page.evaluate(() => localStorage.getItem('bulkpixel.sidebar.collapsed')), 'false');
     await page.hover('[data-view="magic"]');
-    await page.waitForSelector(tooltip, { hidden: true });
+    await page.waitForSelector(tooltip, { state: 'hidden' });
 });
