@@ -10,12 +10,86 @@ permissions:
   contents: read
 
 concurrency:
-  group: quality-${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Check scope and documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      gate_coverage: ${{ steps.gate_coverage.outcome }}
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+      documentation: ${{ steps.documentation.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # A PR checks out the merge commit. Pushes can span many commits.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          filter: blob:none
+      - name: Check Quality Gate job coverage
+        id: gate_coverage
+        shell: ruby {0}
+        run: |
+          require 'yaml'
+          jobs = YAML.safe_load(File.read('.github/workflows/quality.yml'), aliases: true).fetch('jobs')
+          expected = (jobs.keys - ['quality-gate']).sort
+          actual = Array(jobs.fetch('quality-gate').fetch('needs')).sort
+          unless actual == expected
+            abort "::error::quality-gate.needs must list every other job exactly once. Expected #{expected.inspect}, got #{actual.inspect}"
+          end
+      - name: Identify documentation-only changes
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: ruby {0}
+        run: |
+          require 'open3'
+
+          def changed_docs
+            return unless %w[push pull_request].include?(ENV['GITHUB_EVENT_NAME'])
+            base = ENV.fetch('BASE_SHA', '')
+            return unless base.match?(/\A[0-9a-f]{40}\z/) && base != '0' * 40
+
+            # Compare the complete push or the actual PR merge result with its base.
+            diff, status = Open3.capture2('git', 'diff', '--raw', '--no-renames', '--ignore-submodules=none',
+                                          '-z', base, ENV.fetch('GITHUB_SHA'), '--', binmode: true)
+            return unless status.success? && !diff.empty?
+
+            files = []
+            diff.split("\0").each_slice(2) do |info, path|
+              before, after = info.split
+              return unless %w[:100644 :000000].include?(before) && %w[100644 000000].include?(after)
+              return unless path&.match?(%r{\A(?:README|AGENTS|docs/[^/\r\n]+)\.md\z})
+              # Release notes and CLI help are inputs to scripts.
+              return if %w[docs/changelog.md docs/CLI.md].include?(path)
+              files << path unless after == '000000'
+            end
+            files
+          end
+
+          files = changed_docs
+          File.binwrite(File.join(ENV.fetch('RUNNER_TEMP'), 'docs.list'), files.map { |f| f + "\0" }.join) if files
+          File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') { |out| out.puts "docs_only=#{!files.nil?}" }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.scope.outputs.docs_only == 'true'
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Check documentation links, images and formatting
+        id: documentation
+        if: steps.scope.outputs.docs_only == 'true'
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check:docs
+          xargs -0 -r node_modules/.bin/prettier --check -- < "$RUNNER_TEMP/docs.list"
+
   javascript:
-    name: Static and unit checks
+    needs: changes
+    if: needs.changes.outputs.docs_only == 'false'
+    name: Node and browser checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -30,9 +104,46 @@ jobs:
       - run: npm run check:docs
       - run: npm run check:js
       - run: npm run test:unit
+      - name: Install Playwright WebKit and its system dependencies
+        run: npx playwright install --with-deps webkit
+      - name: Run UI tests with Ubuntu's sandboxed Chrome and Playwright WebKit
+        id: browser_tests
+        shell: bash
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          BROWSER_EVIDENCE_DIR: ${{ runner.temp }}/browser-evidence
+        run: |
+          "$CHROME_PATH" --version
+          npm run test:ui 2>&1 | tee "$RUNNER_TEMP/browser-tests.log"
+      - name: Summarize browser failure
+        if: failure() && steps.browser_tests.outcome == 'failure'
+        run: |
+          mkdir -p "$RUNNER_TEMP/browser-evidence"
+          {
+            echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+            echo "Commit $GITHUB_SHA"
+            echo "test:ui ${{ steps.browser_tests.outcome }}"
+            echo "Node $(node --version)"
+            echo "Playwright $(./node_modules/.bin/playwright --version)"
+            /usr/bin/google-chrome --version
+            grep '^Running [0-9]* UI suites on ' "$RUNNER_TEMP/browser-tests.log" || true
+            # Keep source locations and error types, never raw browser output.
+            grep -Eo '(scripts|tests?)/[A-Za-z0-9_./-]+\.m?js:[0-9]+(:[0-9]+)?|[A-Za-z]+Error|ERR_[A-Z_]+' "$RUNNER_TEMP/browser-tests.log" | sort -u || true
+          } > "$RUNNER_TEMP/browser-evidence/diagnostics.txt"
+      - name: Upload browser failure evidence
+        if: failure() && steps.browser_tests.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-evidence-${{ github.run_attempt }}
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/browser-evidence/diagnostics.txt
+            ${{ runner.temp }}/browser-evidence/*.png
 
   native:
-    name: macOS browser, Rust tests and compile
+    needs: changes
+    if: needs.changes.outputs.docs_only == 'false'
+    name: macOS Rust tests and compile
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -47,9 +158,34 @@ jobs:
         run: rustup toolchain install --no-self-update
       - run: brew install dav1d pkgconf
       - run: npm ci
-      - run: npm run test:ui:install
-      - run: npm run test:ui
       - run: npm run format:check:rust
       - run: npm run lint:rust
       - run: npm run test:rust
       - run: npm run build:check
+
+  quality-gate:
+    name: Quality Gate
+    if: ${{ always() }}
+    needs: [changes, javascript, native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require all checks for the selected scope
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$JOBS"
+          jq -e '
+            .changes.outputs.gate_coverage == "success"
+            or error("Quality Gate coverage check missing or unsuccessful")
+          ' <<< "$JOBS" > /dev/null
+          jq -e '
+            length > 1 and .changes.result == "success" and
+            if .changes.outputs.docs_only == "true" then
+              .changes.outputs.documentation == "success" and
+              (del(.changes) | all(.[]; .result == "skipped"))
+            else
+              .changes.outputs.docs_only == "false" and all(.[]; .result == "success")
+            end
+          ' <<< "$JOBS" > /dev/null
