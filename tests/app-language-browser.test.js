@@ -87,7 +87,7 @@ test('language changes live across views and dialogs, preserves the batch and su
     page = await app.restart();
     assert.equal(await page.$eval('html', node => node.lang), 'de');
     assert.equal(await text(page, '#global-watcher-status-label'), 'Überwachung: 1 Ordner');
-    await page.setViewport({ width: 640, height: 640 });
+    await page.setViewportSize({ width: 640, height: 640 });
     assert.equal(await text(page, '.oj-sidebar-collapse-label'), 'Leiste einklappen');
     assert.equal(await text(page, '.oj-sidebar-expand-label'), 'Leiste ausklappen');
     await navigate(page, 'settings');

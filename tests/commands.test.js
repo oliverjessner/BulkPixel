@@ -35,6 +35,12 @@ test('the template commands are present and local entry points resolve', () => {
     assert.equal(pkg.scripts.check, 'npm run check:static && npm test && npm run test:ui');
 });
 
+test('both Prettier commands cover the app and browser extension', () => {
+    const check = pkg.scripts['format:check:js'];
+    for (const dir of ['src', 'browser-extension']) assert.ok(check.split(' ').includes(dir), dir);
+    assert.equal(pkg.scripts['format:js'], check.replace('--check', '--write'));
+});
+
 test('update:designsystem installs the exact dependency version and syncs the assets', () => {
     const version = pkg.dependencies['oli-designsystem'];
     assert.match(version, /^\d+\.\d+\.\d+$/);
