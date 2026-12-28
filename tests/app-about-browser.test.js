@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
-import { appBrowser, chromePath, emitAppEvent } from './support/app-browser.mjs';
+import { appBrowser, qaDirectory, emitAppEvent } from './support/app-browser.mjs';
 
 async function nativeAbout(page) {
     await page.evaluate(() => { window.__BULKPIXEL_ABOUT_PENDING__ = true; });
@@ -9,7 +9,7 @@ async function nativeAbout(page) {
     await page.waitForSelector('.oj-about-modal[open] .oj-about-panel');
 }
 
-test('one shared About modal uses Tauri metadata, contains focus, inherits themes and routes links through the native handler', {skip:!chromePath}, async t => {
+test('one shared About modal uses Tauri metadata, contains focus, inherits themes and routes links through the native handler', async t => {
     const {page} = await appBrowser(t, {initialize:() => {
         window.__TAURI__.app.getName = async () => 'Native App Name';
         window.__TAURI__.app.getVersion = async () => '9.8.7';
@@ -40,8 +40,8 @@ test('one shared About modal uses Tauri metadata, contains focus, inherits theme
     const links = await page.evaluate(() => window.__BULKPIXEL_TEST_COMMANDS__.filter(entry => entry.command === 'open_external_url').map(entry => entry.args.url));
     assert.deepEqual(links, ['https://oliverjessner.at/bulkpixel','https://github.com/oliverjessner/BulkPixel']);
     assert.match(page.url(), /index\.html/);
-    await fs.mkdir('/tmp/bulkpixel-3.3.0-qa', {recursive:true});
-    await page.screenshot({path:'/tmp/bulkpixel-3.3.0-qa/about-light.png'});
+    await fs.mkdir(qaDirectory, {recursive:true});
+    await page.screenshot({path:`${qaDirectory}/about-light.png`});
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.activeElement.matches('.oj-app-settings button'));
     assert.equal(await page.$eval('#settings-view', node => !node.hidden), true);
@@ -53,19 +53,19 @@ test('one shared About modal uses Tauri metadata, contains focus, inherits theme
     assert.equal(await panel.evaluate(node => node.isConnected), true, 'menu and button reuse the same panel');
     assert.equal(await page.$eval('.oj-about-modal', node => getComputedStyle(node).colorScheme), 'dark');
     assert.equal(await page.$eval('html', node => getComputedStyle(node).getPropertyValue('--oj-accent').trim()), '#22c55e');
-    await page.screenshot({path:'/tmp/bulkpixel-3.3.0-qa/about-dark.png'});
-    await page.setViewport({width:640,height:640});
+    await page.screenshot({path:`${qaDirectory}/about-dark.png`});
+    await page.setViewportSize({width:640,height:640});
     assert.equal(await page.$eval('.oj-about-modal', node => node.scrollWidth <= node.clientWidth), true);
-    await page.screenshot({path:'/tmp/bulkpixel-3.3.0-qa/about-narrow.png'});
+    await page.screenshot({path:`${qaDirectory}/about-narrow.png`});
     await page.click('.oj-about-modal [data-oj-dialog-close]');
     await page.waitForFunction(() => !document.querySelector('.oj-about-modal').open);
     await nativeAbout(page);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.oj-about-modal').open);
-    await page.setViewport({width:420,height:280});
+    await page.setViewportSize({width:420,height:280});
     await nativeAbout(page);
     assert.equal(await page.$eval('.oj-about-modal', node => node.getBoundingClientRect().height <= innerHeight && node.scrollWidth <= node.clientWidth), true);
-    await page.screenshot({path:'/tmp/bulkpixel-3.3.0-qa/about-short.png'});
+    await page.screenshot({path:`${qaDirectory}/about-short.png`});
     await page.focus('.oj-about-modal [data-oj-dialog-close]');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !document.querySelector('.oj-about-modal').open);
@@ -74,7 +74,7 @@ test('one shared About modal uses Tauri metadata, contains focus, inherits theme
     assert.equal(await page.$('.oj-app-settings'), null, 'host disposal also removes the settings view');
 });
 
-test('About retains early native requests and reports native link failures without navigating', {skip:!chromePath}, async t => {
+test('About retains early native requests and reports native link failures without navigating', async t => {
     const {page} = await appBrowser(t, {initialize:() => {
         window.__BULKPIXEL_ABOUT_PENDING__ = true;
         const invoke = window.__TAURI__.core.invoke;

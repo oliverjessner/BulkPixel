@@ -6,9 +6,12 @@ export function createAppAbout({ appInfo, eventApi, invoke }) {
     let unlisten;
     let disposed = false;
 
-    const onOpenError = () => toast(t('The link could not be opened in your browser. Please try again.'), {
-        dismissLabel: t('Dismiss notification'), type: 'error', root: modal.node,
-    });
+    const onOpenError = () =>
+        toast(t('The link could not be opened in your browser. Please try again.'), {
+            dismissLabel: t('Dismiss notification'),
+            type: 'error',
+            root: modal.node,
+        });
 
     function disposeModal() {
         modal?.node.removeEventListener('oj:openerror', onOpenError);
@@ -39,7 +42,8 @@ export function createAppAbout({ appInfo, eventApi, invoke }) {
             modal.open(trigger);
         } catch {
             toast(t('App information could not be loaded. Please try again.'), {
-                dismissLabel: t('Dismiss notification'), type: 'error',
+                dismissLabel: t('Dismiss notification'),
+                type: 'error',
             });
         }
     }
@@ -53,12 +57,17 @@ export function createAppAbout({ appInfo, eventApi, invoke }) {
         async start() {
             unlisten = await eventApi.listen('show-about', () => {
                 void consumeRequest().catch(() => {
-                    if (!disposed) toast(t('About could not be opened. Please try again.'), {
-                        dismissLabel: t('Dismiss notification'), type: 'error',
-                    });
+                    if (!disposed)
+                        toast(t('About could not be opened. Please try again.'), {
+                            dismissLabel: t('Dismiss notification'),
+                            type: 'error',
+                        });
                 });
             });
-            if (disposed) { unlisten(); return; }
+            if (disposed) {
+                unlisten();
+                return;
+            }
             await consumeRequest();
         },
         dispose() {

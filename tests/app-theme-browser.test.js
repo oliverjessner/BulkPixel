@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
-import { appBrowser, chromePath } from './support/app-browser.mjs';
+import { appBrowser, qaDirectory } from './support/app-browser.mjs';
 
 const theme = page => page.$eval('html', node => node.dataset.ojTheme);
 async function openSettings(page) {
-    await page.click('#app-settings-trigger');
+    await page.press('#app-settings-trigger', 'Enter');
     await page.waitForSelector('#settings-view:not([hidden])');
 }
 
-test('shared theme follows the system, styles all views and restores a saved choice after a browser restart', { skip:!chromePath }, async t => {
+test('shared theme follows the system, styles all views and restores a saved choice after a browser restart', async t => {
     const app = await appBrowser(t, { persist:true, scenario:'convert', initialize:() => {
         document.addEventListener('DOMContentLoaded', () => {
             window.__INITIAL_THEME__ = document.documentElement.dataset.ojTheme;
@@ -18,11 +18,11 @@ test('shared theme follows the system, styles all views and restores a saved cho
     let page = app.page;
     assert.equal(await page.evaluate(() => window.__INITIAL_THEME__), 'light', 'the classic bootstrap runs before app initialization');
     assert.equal(await theme(page), 'light');
-    await page.emulateMediaFeatures([{name:'prefers-color-scheme',value:'dark'}]);
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.waitForFunction(() => document.documentElement.dataset.ojTheme === 'dark');
-    await page.emulateMediaFeatures([{name:'prefers-color-scheme',value:'light'}]);
+    await page.emulateMedia({ colorScheme: 'light' });
     await page.waitForFunction(() => document.documentElement.dataset.ojTheme === 'light');
-    await fs.mkdir('/tmp/bulkpixel-3.3.0-qa', {recursive:true});
+    await fs.mkdir(qaDirectory, {recursive:true});
 
     for (const scheme of ['light', 'dark']) {
         if (scheme === 'dark') {
@@ -42,11 +42,11 @@ test('shared theme follows the system, styles all views and restores a saved cho
             assert.equal(colors.accent, '#22c55e');
             assert.equal(colors.scheme, scheme);
             assert.notEqual(colors.background, colors.canvas);
-            await page.screenshot({path:`/tmp/bulkpixel-3.3.0-qa/theme-${scheme}-${view}.png`});
+            await page.screenshot({path:`${qaDirectory}/theme-${scheme}-${view}.png`});
             if (view === 'convert') {
                 await page.click('.image-info-button');
                 await page.waitForSelector('#image-inspector:not([hidden])');
-                await page.screenshot({path:`/tmp/bulkpixel-3.3.0-qa/theme-${scheme}-inspector.png`});
+                await page.screenshot({path:`${qaDirectory}/theme-${scheme}-inspector.png`});
                 await page.click('#image-inspector-close');
                 await page.click('#images-view [data-add-from-url]');
                 await page.waitForSelector('#url-import-dialog[open]');
@@ -54,22 +54,22 @@ test('shared theme follows the system, styles all views and restores a saved cho
                 await page.keyboard.press('Backspace');
                 await page.type('#url-import-input', 'https://example.com/image.jpg');
                 assert.equal(await page.$eval('#url-import-submit', node => node.disabled), false);
-                await page.screenshot({path:`/tmp/bulkpixel-3.3.0-qa/theme-${scheme}-url-import.png`});
+                await page.screenshot({path:`${qaDirectory}/theme-${scheme}-url-import.png`});
                 await page.click('#url-import-cancel');
             }
             if (view === 'magic') {
                 await page.click('.magic-action-button[data-action="delete"]');
                 await page.waitForSelector('dialog[open] .oj-button-danger');
-                await page.screenshot({path:`/tmp/bulkpixel-3.3.0-qa/theme-${scheme}-confirm.png`});
+                await page.screenshot({path:`${qaDirectory}/theme-${scheme}-confirm.png`});
                 await page.keyboard.press('Escape');
             }
         }
         await page.click('#statistics-trigger');
         await page.waitForSelector('#statistics-content:not([hidden])');
-        await page.screenshot({path:`/tmp/bulkpixel-3.3.0-qa/theme-${scheme}-statistics.png`});
+        await page.screenshot({path:`${qaDirectory}/theme-${scheme}-statistics.png`});
         await page.keyboard.press('Escape');
         await openSettings(page);
-        await page.screenshot({path:`/tmp/bulkpixel-3.3.0-qa/theme-${scheme}-settings.png`});
+        await page.screenshot({path:`${qaDirectory}/theme-${scheme}-settings.png`});
     }
     assert.equal(await page.evaluate(() => localStorage.getItem('bulkpixel-theme')), 'dark');
     page = await app.restart();
@@ -80,13 +80,13 @@ test('shared theme follows the system, styles all views and restores a saved cho
     await page.keyboard.press('ArrowLeft');
     assert.equal(await theme(page), 'light');
     assert.equal(await page.evaluate(() => localStorage.getItem('bulkpixel-theme')), 'light');
-    await page.emulateMediaFeatures([{name:'prefers-color-scheme',value:'dark'}]);
+    await page.emulateMedia({ colorScheme: 'dark' });
     assert.equal(await theme(page), 'light');
     await page.keyboard.press('ArrowLeft');
     assert.equal(await theme(page), 'dark');
     assert.equal(await page.evaluate(() => localStorage.getItem('bulkpixel-theme')), null);
     await page.click('[data-view="convert"]');
-    await page.setViewport({width:640,height:700});
+    await page.setViewportSize({width:640,height:700});
     await openSettings(page);
     assert.equal(await page.$eval('#app-settings-trigger', node => node.getAttribute('aria-current')), 'page');
     assert.equal(await page.$eval('.oj-app-settings-themes input:checked', node => node.value), 'system');
