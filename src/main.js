@@ -107,34 +107,57 @@ window.addEventListener('DOMContentLoaded', async () => {
     });
     const cleanupDialogs = initDialogs(document);
     window.addEventListener('pagehide', cleanupDialogs, { once: true });
-    window.addEventListener('pagehide', () => {
-        about.dispose();
-        cleanupPreferences();
-    }, { once: true });
+    window.addEventListener(
+        'pagehide',
+        () => {
+            about.dispose();
+            cleanupPreferences();
+        },
+        { once: true }
+    );
     bindEvents();
     const urlImporter = createUrlImporter({
-        invoke, eventApi,
+        invoke,
+        eventApi,
         isBusy: () => state.isProcessing || state.isImporting,
         loadedUrls: () => new Set(state.images.map(image => image.sourceUrl).filter(Boolean)),
-        onBusy: importing => { state.isImporting = importing; validateState(); render(); },
+        onBusy: importing => {
+            state.isImporting = importing;
+            validateState();
+            render();
+        },
         onImages: (images, sourceUrl) => {
             if (appendLoadedImages(images, sourceUrl).length) {
                 selectAppView('convert');
             }
         },
-        onStatus: (kind, text) => { setStatus(kind, text); render(); },
+        onStatus: (kind, text) => {
+            setStatus(kind, text);
+            render();
+        },
     });
     browserImports = createBrowserImports({
-        invoke, eventApi,
+        invoke,
+        eventApi,
         isBusy: () => state.isProcessing || state.isImporting || Boolean(document.querySelector('dialog[open]')),
-        importImages: urls => { selectAppView('convert'); return urlImporter.importImages(urls); },
-        onError: text => { setStatus('error', text); render(); },
+        importImages: urls => {
+            selectAppView('convert');
+            return urlImporter.importImages(urls);
+        },
+        onError: text => {
+            setStatus('error', text);
+            render();
+        },
     });
     document.addEventListener('close', browserImports.notifyIdle, true);
-    window.addEventListener('pagehide', () => {
-        document.removeEventListener('close', browserImports.notifyIdle, true);
-        browserImports.destroy();
-    }, { once: true });
+    window.addEventListener(
+        'pagehide',
+        () => {
+            document.removeEventListener('close', browserImports.notifyIdle, true);
+            browserImports.destroy();
+        },
+        { once: true }
+    );
     render();
     window.addEventListener('pagehide', () => elements.presetPicker.dispose(), { once: true });
     await bindAppNavigation();
@@ -168,9 +191,7 @@ function cacheElements() {
     elements.statisticsJpeg = document.querySelector('#statistics-jpeg');
     elements.statisticsCliUses = document.querySelector('#statistics-cli-uses');
     elements.statisticsUiUses = document.querySelector('#statistics-ui-uses');
-    elements.statisticsWatchedFolderConversions = document.querySelector(
-        '#statistics-watched-folder-conversions',
-    );
+    elements.statisticsWatchedFolderConversions = document.querySelector('#statistics-watched-folder-conversions');
     elements.statisticsInput = document.querySelector('#statistics-input');
     elements.statisticsOutput = document.querySelector('#statistics-output');
     elements.statisticsSaved = document.querySelector('#statistics-saved');
@@ -411,7 +432,9 @@ function bindEvents() {
             navigateInspectorImages(imageNavigation.dataset.inspectorImageDirection);
             requestAnimationFrame(() => {
                 elements.imageInspectorBody
-                    .querySelector(`[data-inspector-image-direction="${imageNavigation.dataset.inspectorImageDirection}"]`)
+                    .querySelector(
+                        `[data-inspector-image-direction="${imageNavigation.dataset.inspectorImageDirection}"]`
+                    )
                     ?.focus();
             });
             return;
@@ -441,9 +464,7 @@ function bindEvents() {
         state.inspector.metadataMode = modeInput.dataset.inspectorMetadataMode;
         render();
         requestAnimationFrame(() => {
-            elements.imageInspectorBody
-                .querySelector('[data-inspector-metadata-mode]:checked')
-                ?.focus();
+            elements.imageInspectorBody.querySelector('[data-inspector-metadata-mode]:checked')?.focus();
         });
     });
 
@@ -453,7 +474,9 @@ function bindEvents() {
         }
         // Preserve the active input, selection and composition while filtering localized labels.
         state.inspector.query = event.target.value;
-        elements.imageInspectorBody.querySelector('.metadata-results').replaceWith(buildMetadataResults(state.inspector));
+        elements.imageInspectorBody
+            .querySelector('.metadata-results')
+            .replaceWith(buildMetadataResults(state.inspector));
     });
 
     document.addEventListener('keydown', event => {
@@ -560,8 +583,9 @@ function closeImageInspector(options = {}) {
         render();
     }
     if (restoreFocus && inspectorReturnFocusImageId) {
-        const returnButton = [...elements.previewList.querySelectorAll('.image-info-button')]
-            .find(button => button.dataset.imageId === inspectorReturnFocusImageId);
+        const returnButton = [...elements.previewList.querySelectorAll('.image-info-button')].find(
+            button => button.dataset.imageId === inspectorReturnFocusImageId
+        );
         returnButton?.focus();
     }
     inspectorReturnFocusImageId = null;
@@ -611,7 +635,10 @@ async function loadAppInfo() {
     const { app } = window.__TAURI__;
     const [appName, version] = await Promise.all([
         app.getName().catch(() => 'BulkPixel'),
-        app.getVersion().catch(() => invoke('get_app_version')).catch(() => ''),
+        app
+            .getVersion()
+            .catch(() => invoke('get_app_version'))
+            .catch(() => ''),
     ]);
     return { appName, version, logo: '/assets/icons/logo.png' };
 }
@@ -621,8 +648,7 @@ function renderStatistics() {
     elements.statisticsMessage.hidden = !state.statisticsLoading && !state.statisticsError;
     elements.statisticsMessage.dataset.ojKind = state.statisticsError ? 'error' : 'info';
     elements.statisticsMessage.textContent = localizedMessage(state.statisticsError) || t('Loading statistics...');
-    elements.statisticsContent.hidden =
-        state.statisticsLoading || Boolean(state.statisticsError) || !state.statistics;
+    elements.statisticsContent.hidden = state.statisticsLoading || Boolean(state.statisticsError) || !state.statistics;
 
     if (!state.statistics) {
         return;
@@ -636,9 +662,7 @@ function renderStatistics() {
     elements.statisticsJpeg.textContent = String(statistics.jpeg);
     elements.statisticsCliUses.textContent = String(statistics.cliUses);
     elements.statisticsUiUses.textContent = String(statistics.uiUses);
-    elements.statisticsWatchedFolderConversions.textContent = String(
-        statistics.watchedFolderConversions,
-    );
+    elements.statisticsWatchedFolderConversions.textContent = String(statistics.watchedFolderConversions);
     elements.statisticsInput.textContent = formatBytes(statistics.inputBytes);
     elements.statisticsOutput.textContent = formatBytes(statistics.outputBytes);
     elements.statisticsSaved.textContent = formatBytes(statistics.savedBytes);
@@ -654,7 +678,9 @@ function bindPresetEvents() {
     });
 
     elements.presetResetButton.addEventListener('click', () => {
-        state.presetForm = buildEmptyPresetForm({ outputDirectory: state.outputDirectory || state.defaultOutputDirectory });
+        state.presetForm = buildEmptyPresetForm({
+            outputDirectory: state.outputDirectory || state.defaultOutputDirectory,
+        });
         render();
     });
 
@@ -973,7 +999,22 @@ async function pickImages() {
             filters: [
                 {
                     name: t('Images'),
-                    extensions: ['jpg', 'jpeg', 'png', 'webp', 'avif', 'svg', 'heic', 'heif', 'tif', 'tiff', 'gif', 'jxl', 'jp2', 'ico'],
+                    extensions: [
+                        'jpg',
+                        'jpeg',
+                        'png',
+                        'webp',
+                        'avif',
+                        'svg',
+                        'heic',
+                        'heif',
+                        'tif',
+                        'tiff',
+                        'gif',
+                        'jxl',
+                        'jp2',
+                        'ico',
+                    ],
                 },
             ],
         });
@@ -1120,12 +1161,14 @@ async function deletePresetById(id) {
         await invoke('delete_preset', { id: Number(id) });
         state.presets = state.presets.filter(item => String(item.id) !== String(id));
         state.magicDirectoryForm.presetIds = state.magicDirectoryForm.presetIds.filter(
-            presetId => String(presetId) !== String(id),
+            presetId => String(presetId) !== String(id)
         );
         await loadMagicDirectories({ showLoading: false });
 
         if (String(state.presetForm.id) === String(id)) {
-            state.presetForm = buildEmptyPresetForm({ outputDirectory: state.outputDirectory || state.defaultOutputDirectory });
+            state.presetForm = buildEmptyPresetForm({
+                outputDirectory: state.outputDirectory || state.defaultOutputDirectory,
+            });
         }
 
         if (state.selectedPresetIds.includes(String(id))) {
@@ -1162,7 +1205,7 @@ async function saveMagicDirectoryForm() {
             saved.enabled
                 ? 'Watched folder "{name}" saved and watching.'
                 : 'Watched folder "{name}" saved as disabled.',
-            { name: saved.name },
+            { name: saved.name }
         );
     } catch (error) {
         setMagicActivity('error', normaliseError(error, 'Unable to save the watched folder.'));
@@ -1254,11 +1297,13 @@ async function addImagePaths(paths, options = {}) {
 
 function appendLoadedImages(images, sourceUrl = null) {
     const known = new Set(state.images.map(image => image.path));
-    const loaded = images.filter(image => {
-        if (known.has(image.path)) return false;
-        known.add(image.path);
-        return true;
-    }).map(image => ({ id: createImageId(), ...image, sourceUrl, results: [] }));
+    const loaded = images
+        .filter(image => {
+            if (known.has(image.path)) return false;
+            known.add(image.path);
+            return true;
+        })
+        .map(image => ({ id: createImageId(), ...image, sourceUrl, results: [] }));
     if (loaded.length) {
         state.images.push(...loaded);
         syncResizeReference();
@@ -1607,11 +1652,10 @@ function upsertPreset(savedPreset) {
 
 function upsertMagicDirectory(savedDirectory) {
     const exists = state.magicDirectories.some(directory => directory.id === savedDirectory.id);
-    state.magicDirectories = (exists
-        ? state.magicDirectories.map(directory =>
-              directory.id === savedDirectory.id ? savedDirectory : directory,
-          )
-        : [...state.magicDirectories, savedDirectory]
+    state.magicDirectories = (
+        exists
+            ? state.magicDirectories.map(directory => (directory.id === savedDirectory.id ? savedDirectory : directory))
+            : [...state.magicDirectories, savedDirectory]
     ).sort(compareMagicDirectoriesByPath);
 }
 
@@ -1717,7 +1761,7 @@ function syncResizeReference() {
 
     const [firstImage] = state.images;
     const mixedSizes = state.images.some(
-        image => image.width !== firstImage.width || image.height !== firstImage.height,
+        image => image.width !== firstImage.width || image.height !== firstImage.height
     );
 
     state.resizeReference = {

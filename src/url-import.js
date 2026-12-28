@@ -6,24 +6,37 @@ export function parseImageUrls(text) {
     const errors = [];
     const seen = new Set();
     let duplicates = 0;
-    String(text).split(/\r?\n/).forEach((line, index) => {
-        const raw = line.trim();
-        if (!raw) return;
-        try {
-            if (raw.length > 8192 || /[\u0000-\u0020]/u.test(raw)) throw new Error(t('Enter one complete URL per line.'));
-            const url = new URL(raw);
-            if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) throw new Error(t('Only HTTP and HTTPS URLs are supported.'));
-            if (url.username || url.password) throw new Error(t('URLs containing usernames or passwords are not supported.'));
-            url.hash = '';
-            if (seen.has(url.href)) duplicates += 1;
-            else { seen.add(url.href); urls.push(url.href); }
-        } catch (error) {
-            errors.push(t('Line {line}: {error}', {
-                line: index + 1,
-                error: error instanceof TypeError ? t('Enter a complete HTTP or HTTPS image or website URL.') : error.message,
-            }));
-        }
-    });
+    String(text)
+        .split(/\r?\n/)
+        .forEach((line, index) => {
+            const raw = line.trim();
+            if (!raw) return;
+            try {
+                if (raw.length > 8192 || /[\u0000-\u0020]/u.test(raw))
+                    throw new Error(t('Enter one complete URL per line.'));
+                const url = new URL(raw);
+                if (!['http:', 'https:'].includes(url.protocol) || !url.hostname)
+                    throw new Error(t('Only HTTP and HTTPS URLs are supported.'));
+                if (url.username || url.password)
+                    throw new Error(t('URLs containing usernames or passwords are not supported.'));
+                url.hash = '';
+                if (seen.has(url.href)) duplicates += 1;
+                else {
+                    seen.add(url.href);
+                    urls.push(url.href);
+                }
+            } catch (error) {
+                errors.push(
+                    t('Line {line}: {error}', {
+                        line: index + 1,
+                        error:
+                            error instanceof TypeError
+                                ? t('Enter a complete HTTP or HTTPS image or website URL.')
+                                : error.message,
+                    })
+                );
+            }
+        });
     if (urls.length > 100) errors.push(t('Enter up to 100 image or website URLs at a time.'));
     return { urls, errors, duplicates };
 }
@@ -35,12 +48,25 @@ export function clipboardImageUrls(text) {
 
 export function isEditablePaste(event, activeElement) {
     const targets = [...(event.composedPath?.() ?? []), event.target, activeElement];
-    return targets.some(target => target?.isContentEditable || target?.closest?.(
-        'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]',
-    ));
+    return targets.some(
+        target =>
+            target?.isContentEditable ||
+            target?.closest?.(
+                'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]'
+            )
+    );
 }
 
-export function createUrlImporter({ root = document, invoke, eventApi, isBusy, onBusy, onImages, onStatus, loadedUrls }) {
+export function createUrlImporter({
+    root = document,
+    invoke,
+    eventApi,
+    isBusy,
+    onBusy,
+    onImages,
+    onStatus,
+    loadedUrls,
+}) {
     const dialog = root.querySelector('#url-import-dialog');
     const input = root.querySelector('#url-import-input');
     const sizeInput = root.querySelector('#url-import-max-size');
@@ -62,13 +88,18 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
 
     function updateValidation() {
         const parsed = parseImageUrls(input.value);
-        const validSize = Number.isInteger(Number(sizeInput.value)) && Number(sizeInput.value) >= 1 && Number(sizeInput.value) <= 200;
+        const validSize =
+            Number.isInteger(Number(sizeInput.value)) && Number(sizeInput.value) >= 1 && Number(sizeInput.value) <= 200;
         const notes = [...parsed.errors];
         if (parsed.duplicates) notes.push(t('duplicateUrl', { count: parsed.duplicates }));
         if (!validSize) notes.push(t('Maximum image size must be between 1 and 200 MB.'));
         if (!notes.length && parsed.urls.length) {
             notes.push(t('readyUrl', { count: parsed.urls.length }));
-            notes.push(imagesOnly ? t('Only the selected images will be imported.') : t('Websites import all discovered images.'));
+            notes.push(
+                imagesOnly
+                    ? t('Only the selected images will be imported.')
+                    : t('Websites import all discovered images.')
+            );
         }
         validation.textContent = notes.join(' ');
         validation.dataset.invalid = String(parsed.errors.length > 0 || !validSize);
@@ -90,13 +121,22 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
         const name = root.createElement('span');
         name.className = 'oj-caption url-import-result-name';
         // Keep signed query strings out of result labels and tooltips.
-        try { const url = new URL(item.url); name.textContent = `${url.hostname}${url.pathname}`; }
-        catch { name.textContent = t('Image {index}', { index: item.index + 1 }); }
+        try {
+            const url = new URL(item.url);
+            name.textContent = `${url.hostname}${url.pathname}`;
+        } catch {
+            name.textContent = t('Image {index}', { index: item.index + 1 });
+        }
         const status = root.createElement('span');
         status.className = 'oj-caption url-import-result-status';
         const labels = {
-            waiting: 'Waiting', discovering: 'Finding images', discovered: 'Images found',
-            downloading: 'Downloading', ready: 'Ready', failed: 'Failed', canceled: 'Canceled',
+            waiting: 'Waiting',
+            discovering: 'Finding images',
+            discovered: 'Images found',
+            downloading: 'Downloading',
+            ready: 'Ready',
+            failed: 'Failed',
+            canceled: 'Canceled',
         };
         status.textContent = t(labels[item.status] ?? 'Waiting');
         row.append(name, status);
@@ -144,19 +184,30 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
     }
 
     async function stop() {
-        if (!busy) { closeDialog(dialog); return; }
+        if (!busy) {
+            closeDialog(dialog);
+            return;
+        }
         if (cancelRequested) return;
         cancelRequested = true;
         updateValidation();
-        try { await invoke('cancel_url_import', { batchId }); }
-        catch { summary.hidden = false; summary.textContent = t('Unable to cancel immediately. The current request will time out shortly.'); }
+        try {
+            await invoke('cancel_url_import', { batchId });
+        } catch {
+            summary.hidden = false;
+            summary.textContent = t('Unable to cancel immediately. The current request will time out shortly.');
+        }
     }
 
     async function start(urls) {
         if (busy || isBusy()) return;
         const alreadyLoaded = loadedUrls();
         urls = urls.filter(url => !alreadyLoaded.has(url));
-        if (!urls.length) { validation.textContent = t('Those URLs are already loaded.'); submit.disabled = true; return; }
+        if (!urls.length) {
+            validation.textContent = t('Those URLs are already loaded.');
+            submit.disabled = true;
+            return;
+        }
         busy = true;
         cancelRequested = false;
         batchId = `url-${crypto.randomUUID()}`;
@@ -184,17 +235,22 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
                     if (event.payload?.batchId === batchId) receiveChunk(event.payload);
                 });
                 const batch = await invoke('import_image_urls', {
-                    batchId, urls: chunk, settings: { maxMegabytes: Number(sizeInput.value), imagesOnly },
+                    batchId,
+                    urls: chunk,
+                    settings: { maxMegabytes: Number(sizeInput.value), imagesOnly },
                 });
                 response.items.push(...batch.items.map(receiveChunk));
-                unlisten(); unlisten = null;
+                unlisten();
+                unlisten = null;
             }
             if (cancelRequested) {
-                items.filter(item => item.status === 'waiting').forEach(item => {
-                    const canceled = { ...item, status: 'canceled', message: t('Import canceled.') };
-                    receive(canceled);
-                    response.items.push(canceled);
-                });
+                items
+                    .filter(item => item.status === 'waiting')
+                    .forEach(item => {
+                        const canceled = { ...item, status: 'canceled', message: t('Import canceled.') };
+                        receive(canceled);
+                        response.items.push(canceled);
+                    });
             }
             const ready = response.items.filter(item => item.status === 'ready').length;
             const failed = response.items.filter(item => item.status === 'failed').length;
@@ -206,16 +262,22 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
             summary.textContent = message;
             summary.hidden = false;
             onStatus(failed || canceled ? 'warning' : 'success', message);
-            closeWhenFinished = cancelRequested || !failed && !canceled;
+            closeWhenFinished = cancelRequested || (!failed && !canceled);
         } catch (error) {
-            const message = typeof error === 'string' ? localizedMessage(error) : t('The image import could not be completed. Try again.');
-            items = items.map(item => item.status === 'ready' ? item : { ...item, status: cancelRequested ? 'canceled' : 'failed', message });
+            const message =
+                typeof error === 'string'
+                    ? localizedMessage(error)
+                    : t('The image import could not be completed. Try again.');
+            items = items.map(item =>
+                item.status === 'ready' ? item : { ...item, status: cancelRequested ? 'canceled' : 'failed', message }
+            );
             renderProgress();
             summary.textContent = message;
             summary.hidden = false;
             onStatus('error', message);
         } finally {
-            unlisten?.(); unlisten = null;
+            unlisten?.();
+            unlisten = null;
             busy = false;
             const canceled = cancelRequested;
             cancelRequested = false;
@@ -227,7 +289,12 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
     }
 
     buttons.forEach(button => button.addEventListener('click', () => open(undefined, button)));
-    input.addEventListener('input', () => { items = []; results.hidden = true; summary.hidden = true; updateValidation(); });
+    input.addEventListener('input', () => {
+        items = [];
+        results.hidden = true;
+        summary.hidden = true;
+        updateValidation();
+    });
     sizeInput.addEventListener('input', updateValidation);
     submit.addEventListener('click', () => {
         const parsed = updateValidation();
@@ -239,8 +306,13 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
         input.value = urls.join('\n');
         void start(urls);
     });
-    dialog.addEventListener('cancel', event => { event.preventDefault(); void stop(); });
-    dialog.addEventListener('close', () => { if (busy) void stop(); });
+    dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        void stop();
+    });
+    dialog.addEventListener('close', () => {
+        if (busy) void stop();
+    });
     function paste(event) {
         if (event.defaultPrevented || isEditablePaste(event, root.activeElement) || busy || isBusy()) return;
         const urls = clipboardImageUrls(event.clipboardData?.getData('text/plain') ?? '');
@@ -249,11 +321,15 @@ export function createUrlImporter({ root = document, invoke, eventApi, isBusy, o
         open(urls.join('\n'));
     }
     root.addEventListener('paste', paste);
-    view.addEventListener('pagehide', () => {
-        root.removeEventListener('paste', paste);
-        if (busy) void invoke('cancel_url_import', { batchId }).catch(() => {});
-        unlisten?.();
-    }, { once: true });
+    view.addEventListener(
+        'pagehide',
+        () => {
+            root.removeEventListener('paste', paste);
+            if (busy) void invoke('cancel_url_import', { batchId }).catch(() => {});
+            unlisten?.();
+        },
+        { once: true }
+    );
     return {
         open,
         async importImages(urls) {
