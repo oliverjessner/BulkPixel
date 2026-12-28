@@ -27,8 +27,7 @@ test('Convert keeps the picker open and restores single and custom drafts across
     assert.equal(await text(page, trigger), 'Website WEBP');
     await page.press(search, 'Escape');
     assert.equal(await value(page, '#width-input'), '1600');
-    await page.press('#prefix-input', 'End');
-    await page.type('#prefix-input', '-draft');
+    await page.locator('#prefix-input').fill('-web-draft');
     assert.equal(await text(page, trigger), 'Website WEBP');
     await page.click(trigger);
     await page.$eval(search, input => input.select());
@@ -180,8 +179,7 @@ test('single-preset overrides last for one successful export and Finder opens th
     await page.click(trigger);
     await page.click(choice(1));
     await page.press(search, 'Escape');
-    await page.press('#prefix-input', 'End');
-    await page.type('#prefix-input', '-once');
+    await page.locator('#prefix-input').fill('-web-once');
     await page.click('#choose-folder-button');
     await page.click('#convert-button');
     await page.waitForSelector('#action-show-output-button:not([hidden])');
