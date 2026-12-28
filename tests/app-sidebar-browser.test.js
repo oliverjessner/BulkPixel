@@ -134,12 +134,11 @@ test('a short window keeps navigation and output controls reachable when storage
     for (const expanded of ['true', 'false']) {
         assert.equal(await page.$eval(toggle, node => node.getAttribute('aria-expanded')), expanded);
         await page.focus('#choose-folder-button');
-        assert.ok(
-            await page.$eval('#choose-folder-button', button => {
-                const rect = button.getBoundingClientRect();
-                return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-            })
-        );
+        await page.waitForFunction(() => {
+            const button = document.querySelector('#choose-folder-button');
+            const rect = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        }, undefined, { timeout: 5000 });
         await page.click('#app-settings-trigger');
         assert.ok(await page.$('#settings-view:not([hidden])'));
         await page.click('[data-view="convert"]');

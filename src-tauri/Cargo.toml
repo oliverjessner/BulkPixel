@@ -18,13 +18,13 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 base64 = "0.22"
-dirs = "6"
+dirs = "7"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "avif", "avif-native", "tiff", "gif", "ico"] }
 jxl-oxide = { version = "0.12", features = ["image", "moxcms"] }
 kamadak-exif = "0.6"
 notify = "8.2"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "stream"] }
-resvg = "0.47"
+resvg = "0.51"
 roxmltree = "0.21"
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

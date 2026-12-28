@@ -3,7 +3,7 @@ use std::{
     fs,
     io::BufReader,
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock},
+    sync::OnceLock,
     time::Instant,
 };
 
@@ -463,22 +463,21 @@ fn load_svg_tree(path: &Path) -> Result<usvg::Tree, AppError> {
         resources_dir: fs::canonicalize(path)
             .ok()
             .and_then(|absolute_path| absolute_path.parent().map(Path::to_path_buf)),
-        fontdb: svg_font_database(),
         ..usvg::Options::default()
     };
 
+    let resolvers = usvg::Resolvers {
+        font: svg_font_resolver(),
+        ..usvg::Resolvers::default()
+    };
     let data = fs::read(path)?;
-    usvg::Tree::from_data(&data, &options).map_err(|error| AppError::Svg(error.to_string()))
+    usvg::Tree::from_data(&data, &options, &resolvers)
+        .map_err(|error| AppError::Svg(error.to_string()))
 }
 
-fn svg_font_database() -> Arc<usvg::fontdb::Database> {
-    static FONT_DATABASE: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
-
-    Arc::clone(FONT_DATABASE.get_or_init(|| {
-        let mut database = usvg::fontdb::Database::new();
-        database.load_system_fonts();
-        Arc::new(database)
-    }))
+fn svg_font_resolver() -> &'static usvg::FontdbResolver {
+    static FONT_RESOLVER: OnceLock<usvg::FontdbResolver> = OnceLock::new();
+    FONT_RESOLVER.get_or_init(usvg::FontdbResolver::system)
 }
 
 fn svg_dimensions(tree: &usvg::Tree) -> (u32, u32) {
@@ -1194,11 +1193,64 @@ mod tests {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50">
             <rect width="100" height="50" fill="#ff0000" fill-opacity="0.5"/>
         </svg>"##;
-        let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).expect("valid SVG");
+        let tree =
+            usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default())
+                .expect("valid SVG");
         let image = rasterize_svg(&tree, 400, 200).expect("rendered SVG");
 
         assert_eq!(image.dimensions(), (400, 200));
         assert_eq!(image.to_rgba8().get_pixel(200, 100).0, [255, 0, 0, 128]);
+    }
+
+    #[test]
+    fn probes_and_converts_svg_with_system_fonts_and_relative_images() {
+        let directory = tempfile::tempdir().expect("create SVG fixture directory");
+        image::RgbaImage::from_pixel(2, 2, Rgba([255, 0, 0, 255]))
+            .save(directory.path().join("relative.png"))
+            .expect("write relative image");
+        let source = directory.path().join("text.svg");
+        fs::write(
+            &source,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80">
+                <image href="relative.png" width="20" height="20"/>
+                <text x="40" y="60" font-family="serif" font-size="48">BulkPixel</text>
+            </svg>"#,
+        )
+        .expect("write SVG fixture");
+        let input = source.to_string_lossy().to_string();
+        let probe = super::probe_images(vec![input.clone()]).expect("probe SVG");
+        assert!(probe.rejected.is_empty());
+        assert_eq!((probe.loaded[0].width, probe.loaded[0].height), (240, 80));
+        let response = super::convert_images(ConversionRequest {
+            images: vec![ConversionImageInput { path: input }],
+            format: ExportFormat::Png,
+            resize: ResizeOptions {
+                width: Some(480),
+                height: None,
+            },
+            quality: 100,
+            filename_component: String::new(),
+            filename_mode: "prefix".into(),
+            output_dir: directory
+                .path()
+                .join("output")
+                .to_string_lossy()
+                .to_string(),
+            collision_mode: CollisionMode::Error,
+        })
+        .expect("convert SVG");
+        assert_eq!(response.summary.success_count, 1, "{:?}", response.results);
+        let image = image::open(response.results[0].output_path.as_ref().unwrap())
+            .expect("read SVG export")
+            .to_rgba8();
+        assert_eq!(image.dimensions(), (480, 160));
+        assert_eq!(image.get_pixel(10, 10).0, [255, 0, 0, 255]);
+        assert!(
+            image
+                .enumerate_pixels()
+                .any(|(x, _, pixel)| x >= 80 && pixel[3] != 0),
+            "SVG text must render with system fonts"
+        );
     }
 
     #[test]
