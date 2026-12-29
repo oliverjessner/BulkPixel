@@ -3,6 +3,7 @@
 //!   https://oliverjessner.at tests/fixtures/screenshots/website-import.json
 #![allow(dead_code)]
 
+mod crop;
 mod image_pipeline;
 mod models;
 mod url_import;

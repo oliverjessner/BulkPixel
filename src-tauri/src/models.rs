@@ -2,6 +2,8 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::crop::Crop;
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ExportFormat {
@@ -150,6 +152,8 @@ pub struct ConversionRequest {
     pub resize: ResizeOptions,
     #[serde(default)]
     pub transform: Transform,
+    #[serde(default)]
+    pub crop: Crop,
     pub quality: u8,
     pub filename_component: String,
     pub filename_mode: String,
@@ -317,6 +321,8 @@ pub struct SavePresetRequest {
     pub height: Option<u32>,
     #[serde(default)]
     pub transform: Transform,
+    #[serde(default)]
+    pub crop: Crop,
     pub quality: u8,
     pub filename_component: String,
     pub filename_mode: String,
@@ -333,6 +339,7 @@ pub struct ConversionPreset {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub transform: Transform,
+    pub crop: Crop,
     pub quality: u8,
     pub filename_component: String,
     pub filename_mode: String,
@@ -369,6 +376,7 @@ impl ConversionRequest {
             format,
             resize,
             transform: preset.transform,
+            crop: preset.crop,
             quality: preset.quality,
             filename_component: preset.filename_component.clone(),
             filename_mode: preset.filename_mode.clone(),

@@ -1,6 +1,11 @@
+mod crop_options;
+
 use std::{collections::HashSet, env, path::Path, time::Instant};
 
+use crop_options::{crop_label, CropOptions};
+
 use crate::{
+    crop::Crop,
     image_pipeline::{convert_images, format_label_from_extension, preset_requests},
     magic_directories::{
         delete_magic_directory_for_cli, list_magic_directories_for_cli,
@@ -27,7 +32,7 @@ const HELP_TEXT: &str = concat!(
 Usage:
   bulkpixel convert --input <file...> --output-dir <dir> [options]
   bulkpixel convert --url <http(s)-url...> --output-dir <dir> [--url-max-mb <1-200>] [options]
-  bulkpixel convert --preset <name...> --input <file...> [transform options for one preset] [--silent]
+  bulkpixel convert --preset <name...> --input <file...> [transform and crop options for one preset] [--silent]
   bulkpixel presets list
   bulkpixel presets create --name <name> --output-dir <dir> --format <format> [options]
   bulkpixel presets update --name <name> [options]
@@ -56,8 +61,20 @@ Transform options for convert and presets create, update and duplicate:
   --flip-horizontal      Swap left and right
   --flip-vertical        Swap top and bottom
   --reset-transform      Restore the original orientation
-  Operations run left to right before resizing. Supplied options replace the saved
+  Operations run left to right before cropping and resizing. Supplied options replace the saved
   transform. With convert --preset this override is temporary and requires one preset.
+
+Crop options for convert and presets create, update and duplicate:
+  --crop-ratio W:H       Keep the largest matching area (e.g. 16:9)
+  --crop-size WxH        Extract an exact pixel area (e.g. 1200x630)
+  --crop-edges T,R,B,L   Remove pixels from top, right, bottom and left
+  --reset-crop           Keep the entire transformed image
+  Choose one mode. Omitting it preserves the saved crop. With convert --preset
+  the override is temporary and requires one preset.
+  Ratio and size accept one position option:
+  --crop-anchor <name>   top-left, top-center, top-right, center-left, center (default),
+                         center-right, bottom-left, bottom-center or bottom-right
+  --crop-position X,Y    Fractions of the available movement from 0 to 1 (e.g. 0.25,0.75)
 
 Watched formats:
   jpeg (jpg), png, webp, avif, svg, heic (heif), tiff (tif), gif, jxl, jp2, ico
@@ -87,6 +104,7 @@ struct ConvertOptions {
     format: Option<String>,
     quality: Option<String>,
     transform: Option<Transform>,
+    crop: Option<Crop>,
     prefix: Option<String>,
     postfix: Option<String>,
     overwrite: bool,
@@ -103,6 +121,7 @@ struct PresetOptions {
     format: Option<String>,
     quality: Option<String>,
     transform: Option<Transform>,
+    crop: Option<Crop>,
     prefix: Option<String>,
     postfix: Option<String>,
 }
@@ -340,6 +359,7 @@ fn build_direct_conversion_request(options: &ConvertOptions) -> Result<Conversio
         resize,
         quality,
         transform: options.transform.unwrap_or_default(),
+        crop: options.crop.unwrap_or_default(),
         filename_component,
         filename_mode,
         output_dir,
@@ -350,8 +370,9 @@ fn build_direct_conversion_request(options: &ConvertOptions) -> Result<Conversio
 fn run_preset_conversion(options: ConvertOptions) -> Result<i32, String> {
     let inputs = require_inputs(&options.inputs)?;
     let mut presets = load_requested_presets(&options.preset_names)?;
-    if let ([preset], Some(transform)) = (presets.as_mut_slice(), options.transform) {
-        preset.transform = transform;
+    if let [preset] = presets.as_mut_slice() {
+        preset.transform = options.transform.unwrap_or(preset.transform);
+        preset.crop = options.crop.unwrap_or(preset.crop);
     }
 
     let input_format = input_format_label(&inputs);
@@ -406,6 +427,9 @@ fn handle_presets(args: &[String]) -> Result<i32, String> {
 
     match command.as_str() {
         "list" => {
+            if let Some(flag) = args.get(1) {
+                return Err(format!("Unknown presets list flag: {flag}"));
+            }
             let presets = list_presets_for_cli().map_err(|error| error.to_string())?;
             print_presets(&presets);
             Ok(0)
@@ -496,9 +520,14 @@ fn parse_convert_options(args: &[String]) -> Result<ConvertOptions, String> {
         quality: Some("100".into()),
         ..Default::default()
     };
+    let mut crop = CropOptions::default();
     let mut index = 0_usize;
 
     while index < args.len() {
+        if let Some(next) = crop.take(args, index)? {
+            index = next;
+            continue;
+        }
         if let Some(next) = take_transform(args, index, &mut options.transform)? {
             index = next;
             continue;
@@ -535,7 +564,7 @@ fn parse_convert_options(args: &[String]) -> Result<ConvertOptions, String> {
             }
             "--preset" => {
                 let (values, next_index) = take_values(args, index)?;
-                options.preset_names = values;
+                options.preset_names.extend(values);
                 index = next_index;
             }
             "--output-dir" => {
@@ -585,18 +614,24 @@ fn parse_convert_options(args: &[String]) -> Result<ConvertOptions, String> {
         }
     }
 
-    if options.preset_names.len() > 1 && options.transform.is_some() {
-        return Err("Transform overrides require a single preset. Multiple presets use their own saved transforms.".into());
+    options.crop = crop.finish()?;
+    if options.preset_names.len() > 1 && (options.transform.is_some() || options.crop.is_some()) {
+        return Err("Transform and crop overrides require a single preset. Multiple presets use their own saved settings.".into());
     }
     Ok(options)
 }
 
 fn parse_preset_options(command: &str, args: &[String]) -> Result<PresetOptions, String> {
     let mut options = PresetOptions::default();
+    let mut crop = CropOptions::default();
     let mut index = 0_usize;
 
     while index < args.len() {
         if command != "delete" {
+            if let Some(next) = crop.take(args, index)? {
+                index = next;
+                continue;
+            }
             if let Some(next) = take_transform(args, index, &mut options.transform)? {
                 index = next;
                 continue;
@@ -652,6 +687,7 @@ fn parse_preset_options(command: &str, args: &[String]) -> Result<PresetOptions,
         }
     }
 
+    options.crop = crop.finish()?;
     Ok(options)
 }
 
@@ -855,6 +891,7 @@ fn build_create_preset_request(options: PresetOptions) -> Result<SavePresetReque
         height,
         quality,
         transform: options.transform.unwrap_or_default(),
+        crop: options.crop.unwrap_or_default(),
         filename_component,
         filename_mode,
         output_directory,
@@ -876,6 +913,7 @@ fn update_preset_request(options: PresetOptions) -> Result<SavePresetRequest, St
         height: existing.height,
         quality: existing.quality,
         transform: options.transform.unwrap_or(existing.transform),
+        crop: options.crop.unwrap_or(existing.crop),
         filename_component: existing.filename_component,
         filename_mode: existing.filename_mode,
         output_directory: existing.output_directory,
@@ -1203,6 +1241,7 @@ fn print_presets(presets: &[ConversionPreset]) {
             println!("Quality: {}%", preset.quality);
         }
         println!("Transform: {}", transform_label(preset.transform));
+        println!("Crop: {}", crop_label(preset.crop));
 
         if !preset.filename_component.trim().is_empty() {
             if preset.filename_mode == "postfix" {
@@ -1309,7 +1348,7 @@ fn print_failure_messages(response: &ConversionResponse) {
         return;
     }
 
-    println!("Failures:");
+    println!("Failures: {}", failures.len());
     for failure in failures {
         println!("- {}: {}", failure.original_name, failure.message);
     }
@@ -1374,8 +1413,8 @@ fn format_arrow() -> &'static str {
 mod tests {
     use super::{
         build_direct_conversion_request, build_update_magic_directory_request_from_existing,
-        convert_images, parse_convert_options, parse_magic_directory_options, parse_preset_options,
-        transform_label, MagicDirectory, Transform, HELP_TEXT,
+        convert_images, crop_label, parse_convert_options, parse_magic_directory_options,
+        parse_preset_options, transform_label, Crop, MagicDirectory, Transform, HELP_TEXT,
     };
     use std::{
         fs,
@@ -1385,6 +1424,111 @@ mod tests {
     #[test]
     fn help_includes_the_package_version() {
         assert!(HELP_TEXT.starts_with(&format!("BulkPixel CLI {}", env!("CARGO_PKG_VERSION"))));
+    }
+
+    #[test]
+    fn crop_flags_round_trip_across_conversion_and_preset_commands() {
+        assert_eq!(parse_convert_options(&[]).unwrap().crop, None);
+        assert_eq!(parse_preset_options("update", &[]).unwrap().crop, None);
+        let reset = ["--reset-crop".to_owned()];
+        assert_eq!(
+            parse_convert_options(&reset).unwrap().crop,
+            Some(Crop::Original)
+        );
+        assert_eq!(
+            parse_preset_options("update", &reset).unwrap().crop,
+            Some(Crop::Original)
+        );
+        for anchor in [
+            "top-left",
+            "top-center",
+            "top-right",
+            "center-left",
+            "center",
+            "center-right",
+            "bottom-left",
+            "bottom-center",
+            "bottom-right",
+        ] {
+            let args = ["--crop-anchor", anchor, "--crop-ratio", "1200:630"].map(String::from);
+            let crop = parse_convert_options(&args).unwrap().crop.unwrap();
+            assert_eq!(
+                crop_label(crop),
+                format!("--crop-ratio 1200:630 --crop-anchor {anchor}")
+            );
+            assert!(HELP_TEXT.contains(anchor));
+        }
+        for flags in [
+            "--crop-ratio 16:9 --crop-anchor center",
+            "--crop-size 1200x630 --crop-position 0.25,0.75",
+            "--crop-edges 120,0,40,0",
+        ] {
+            let args = flags
+                .split_whitespace()
+                .map(String::from)
+                .collect::<Vec<_>>();
+            let crop = parse_convert_options(&args).unwrap().crop.unwrap();
+            assert_eq!(crop_label(crop), flags);
+            for command in ["create", "update", "duplicate"] {
+                assert_eq!(
+                    parse_preset_options(command, &args).unwrap().crop,
+                    Some(crop)
+                );
+            }
+        }
+        let args = ["--crop-size", "12x15"].map(String::from);
+        let crop = parse_convert_options(&args).unwrap().crop.unwrap();
+        assert_eq!(crop_label(crop), "--crop-size 12x15 --crop-anchor center");
+    }
+
+    #[test]
+    fn invalid_or_ambiguous_crop_flags_fail_during_option_parsing() {
+        for flags in [
+            "--crop-ratio",
+            "--crop-ratio 0:1",
+            "--crop-ratio 2:1:3",
+            "--crop-ratio 2.5:1",
+            "--crop-size -1x3",
+            "--crop-size 2x0",
+            "--crop-size 1x4294967296",
+            "--crop-edges 0,1,2",
+            "--crop-edges 1,2,3,4,5",
+            "--crop-edges 0,-1,0,1",
+            "--crop-edges 0,4294967294,0,1",
+            "--crop-edges 4294967295,0,1,0",
+            "--crop-anchor top",
+            "--crop-position 0,0",
+            "--crop-size 2x2 --crop-anchor right",
+            "--crop-position 1,2 --crop-size 3x3",
+            "--crop-ratio 1:1 --crop-position NaN,0",
+            "--crop-size 2x2 --crop-position -0.5,0",
+            "--crop-size 2x2 --crop-position 0.5",
+            "--crop-edges 0,0,0,0 --crop-anchor center",
+            "--reset-crop --crop-position 0,0",
+            "--crop-ratio 4:3 --crop-size 4x3",
+            "--crop-ratio 3:2 --reset-crop",
+            "--crop-ratio 4:3 --crop-anchor center --crop-position 0.5,0.5",
+            "--crop-size 4x3 --crop-size 4x3",
+        ] {
+            let args = flags
+                .split_whitespace()
+                .map(String::from)
+                .collect::<Vec<_>>();
+            assert!(parse_convert_options(&args).is_err(), "{flags}");
+            assert!(parse_preset_options("update", &args).is_err(), "{flags}");
+        }
+        for flags in [
+            "--preset Blog Shop --reset-crop",
+            "--crop-size 4x4 --preset Blog --preset Shop",
+        ] {
+            let args = flags
+                .split_whitespace()
+                .map(String::from)
+                .collect::<Vec<_>>();
+            assert!(parse_convert_options(&args)
+                .unwrap_err()
+                .contains("single preset"));
+        }
     }
 
     #[test]
