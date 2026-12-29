@@ -399,10 +399,12 @@ async function waitForScenario(cdp, scenario) {
     }
     if (scenario === 'convert') {
         await waitForExpression(cdp, `document.querySelectorAll('.preview-card').length === 5`);
+        await evaluate(cdp, `document.querySelector('#transform-section').open = true`);
         return;
     }
     if (scenario === 'empty') {
         await waitForExpression(cdp, `!document.querySelector('#dropzone').hidden`);
+        await evaluate(cdp, `document.querySelector('#transform-section').open = false`);
         return;
     }
     if (scenario === 'presets') {
