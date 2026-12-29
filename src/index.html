@@ -116,229 +116,261 @@
                 </section>
 
                 <section class="oj-panel settings-panel" aria-labelledby="settings-title">
-                    <div class="oj-section-header settings-title-row">
-                        <div>
-                            <p class="oj-kicker">Settings</p>
-                            <h2 id="settings-title" class="oj-heading-3">Conversion Settings</h2>
+                    <header class="settings-header">
+                        <h2 id="settings-title" class="oj-heading-3">Export Settings</h2>
+                        <div class="settings-preset">
+                            <div id="convert-presets"></div>
+                            <button id="preset-default" class="oj-button oj-button-secondary" type="button">
+                                Default
+                            </button>
                         </div>
-                    </div>
+                    </header>
+                    <div class="oj-scroll-area settings-scroll">
+                        <section id="export-preview" class="oj-stack" aria-labelledby="export-preview-title" hidden>
+                            <h3 id="export-preview-title" class="oj-heading-4">Export Preview</h3>
+                            <div id="export-presets" class="oj-stack"></div>
+                        </section>
 
-                    <div class="settings-preset">
-                        <div id="convert-presets"></div>
-                        <button id="preset-default" class="oj-button oj-button-secondary" type="button">Default</button>
-                    </div>
+                        <div id="conversion-fields">
+                            <details class="oj-accordion" id="conversion-section" open>
+                                <summary aria-controls="conversion-body" aria-expanded="true">
+                                    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                                    <span>Conversion</span>
+                                    <span class="oj-caption setting-summary" id="conversion-summary"></span>
+                                </summary>
+                                <div class="oj-accordion-body" id="conversion-body">
+                                    <div class="field-group">
+                                        <span class="oj-label">Export Format</span>
+                                        <div
+                                            class="oj-segmented format-toggle"
+                                            id="format-toggle"
+                                            role="radiogroup"
+                                            aria-label="Export format"
+                                        >
+                                            <label
+                                                ><input
+                                                    type="radio"
+                                                    class="format-option"
+                                                    name="format-toggle"
+                                                    value="jpeg"
+                                                    data-format="jpeg"
+                                                    checked
+                                                /><span>JPEG</span></label
+                                            >
+                                            <label
+                                                ><input
+                                                    type="radio"
+                                                    class="format-option"
+                                                    name="format-toggle"
+                                                    value="png"
+                                                    data-format="png"
+                                                /><span>PNG</span></label
+                                            >
+                                            <label
+                                                ><input
+                                                    type="radio"
+                                                    class="format-option"
+                                                    name="format-toggle"
+                                                    value="webp"
+                                                    data-format="webp"
+                                                /><span>WEBP</span></label
+                                            >
+                                            <label
+                                                ><input
+                                                    type="radio"
+                                                    class="format-option"
+                                                    name="format-toggle"
+                                                    value="avif"
+                                                    data-format="avif"
+                                                /><span>AVIF</span></label
+                                            >
+                                        </div>
+                                    </div>
 
-                    <section id="export-preview" class="oj-stack" aria-labelledby="export-preview-title" hidden>
-                        <h3 id="export-preview-title" class="oj-heading-4">Export Preview</h3>
-                        <div id="export-presets" class="oj-stack"></div>
-                    </section>
-                    <div id="conversion-fields" class="settings-stack">
-                        <div class="field-group">
-                            <span class="oj-label">Export Format</span>
-                            <div
-                                class="oj-segmented format-toggle"
-                                id="format-toggle"
-                                role="radiogroup"
-                                aria-label="Export format"
-                            >
-                                <label
-                                    ><input
-                                        type="radio"
-                                        class="format-option"
-                                        name="format-toggle"
-                                        value="jpeg"
-                                        data-format="jpeg"
-                                        checked
-                                    /><span>JPEG</span></label
-                                >
-                                <label
-                                    ><input
-                                        type="radio"
-                                        class="format-option"
-                                        name="format-toggle"
-                                        value="png"
-                                        data-format="png"
-                                    /><span>PNG</span></label
-                                >
-                                <label
-                                    ><input
-                                        type="radio"
-                                        class="format-option"
-                                        name="format-toggle"
-                                        value="webp"
-                                        data-format="webp"
-                                    /><span>WEBP</span></label
-                                >
-                                <label
-                                    ><input
-                                        type="radio"
-                                        class="format-option"
-                                        name="format-toggle"
-                                        value="avif"
-                                        data-format="avif"
-                                    /><span>AVIF</span></label
-                                >
-                            </div>
-                        </div>
+                                    <div class="field-group">
+                                        <span class="oj-label">Size</span>
+                                        <div
+                                            id="resize-mode-toggle"
+                                            class="oj-segmented filename-toggle-group resize-mode-toggle"
+                                            role="radiogroup"
+                                            aria-label="Resize mode"
+                                        >
+                                            <label
+                                                ><input
+                                                    type="radio"
+                                                    class="toggle-button"
+                                                    name="resize-mode-toggle"
+                                                    value="none"
+                                                    data-mode="none"
+                                                /><span>Original</span></label
+                                            >
+                                            <label
+                                                ><input
+                                                    type="radio"
+                                                    class="toggle-button"
+                                                    name="resize-mode-toggle"
+                                                    value="width"
+                                                    data-mode="width"
+                                                    checked
+                                                /><span>Width</span></label
+                                            >
+                                            <label
+                                                ><input
+                                                    type="radio"
+                                                    class="toggle-button"
+                                                    name="resize-mode-toggle"
+                                                    value="height"
+                                                    data-mode="height"
+                                                /><span>Height</span></label
+                                            >
+                                        </div>
 
-                        <div class="field-group">
-                            <span class="oj-label">Size</span>
-                            <div
-                                id="resize-mode-toggle"
-                                class="oj-segmented filename-toggle-group resize-mode-toggle"
-                                role="radiogroup"
-                                aria-label="Resize mode"
-                            >
-                                <label
-                                    ><input
-                                        type="radio"
-                                        class="toggle-button"
-                                        name="resize-mode-toggle"
-                                        value="none"
-                                        data-mode="none"
-                                    /><span>Original</span></label
-                                >
-                                <label
-                                    ><input
-                                        type="radio"
-                                        class="toggle-button"
-                                        name="resize-mode-toggle"
-                                        value="width"
-                                        data-mode="width"
-                                        checked
-                                    /><span>Width</span></label
-                                >
-                                <label
-                                    ><input
-                                        type="radio"
-                                        class="toggle-button"
-                                        name="resize-mode-toggle"
-                                        value="height"
-                                        data-mode="height"
-                                    /><span>Height</span></label
-                                >
-                            </div>
+                                        <div class="field-row split">
+                                            <label
+                                                id="width-control"
+                                                class="oj-field resize-dimension-control"
+                                                for="width-input"
+                                            >
+                                                <span class="oj-label">Width</span>
+                                                <span class="oj-input-group">
+                                                    <input
+                                                        class="oj-input"
+                                                        id="width-input"
+                                                        type="number"
+                                                        inputmode="numeric"
+                                                        min="1"
+                                                        max="9999"
+                                                        step="1"
+                                                        placeholder="Waiting for images"
+                                                    />
+                                                    <span class="oj-unit" aria-hidden="true">px</span>
+                                                </span>
+                                            </label>
 
-                            <div class="field-row split">
-                                <label id="width-control" class="oj-field resize-dimension-control" for="width-input">
-                                    <span class="oj-label">Width</span>
-                                    <span class="oj-input-group">
+                                            <label
+                                                id="height-control"
+                                                class="oj-field resize-dimension-control"
+                                                for="height-input"
+                                            >
+                                                <span class="oj-label">Height</span>
+                                                <span class="oj-input-group">
+                                                    <input
+                                                        class="oj-input"
+                                                        id="height-input"
+                                                        type="number"
+                                                        inputmode="numeric"
+                                                        min="1"
+                                                        max="9999"
+                                                        step="1"
+                                                        placeholder="Waiting for images"
+                                                    />
+                                                    <span class="oj-unit" aria-hidden="true">px</span>
+                                                </span>
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div class="field-group">
+                                        <div class="field-row label-row">
+                                            <label class="oj-label" for="quality-slider">Quality</label>
+                                            <span id="quality-value" class="oj-badge oj-badge-accent">90</span>
+                                        </div>
                                         <input
-                                            class="oj-input"
-                                            id="width-input"
-                                            type="number"
-                                            inputmode="numeric"
+                                            id="quality-slider"
+                                            aria-describedby="quality-helper"
+                                            class="oj-range"
+                                            type="range"
                                             min="1"
-                                            max="9999"
+                                            max="100"
                                             step="1"
-                                            placeholder="Waiting for images"
+                                            value="100"
                                         />
-                                        <span class="oj-unit" aria-hidden="true">px</span>
-                                    </span>
-                                </label>
-
-                                <label id="height-control" class="oj-field resize-dimension-control" for="height-input">
-                                    <span class="oj-label">Height</span>
-                                    <span class="oj-input-group">
-                                        <input
-                                            class="oj-input"
-                                            id="height-input"
-                                            type="number"
-                                            inputmode="numeric"
-                                            min="1"
-                                            max="9999"
-                                            step="1"
-                                            placeholder="Waiting for images"
-                                        />
-                                        <span class="oj-unit" aria-hidden="true">px</span>
-                                    </span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="field-group">
-                            <div class="field-row label-row">
-                                <label class="oj-label" for="quality-slider">Quality</label>
-                                <span id="quality-value" class="oj-badge oj-badge-accent">90</span>
-                            </div>
-                            <input
-                                id="quality-slider"
-                                aria-describedby="quality-helper"
-                                class="oj-range"
-                                type="range"
-                                min="1"
-                                max="100"
-                                step="1"
-                                value="100"
-                            />
-                            <p id="quality-helper" class="oj-helper">
-                                JPEG, WEBP and AVIF respect this setting. PNG uses lossless compression and preserves
-                                16-bit source channels.
-                            </p>
-                        </div>
-
-                        <div class="field-group">
-                            <label class="oj-label" for="prefix-input">Filename</label>
-                            <div
-                                class="oj-segmented filename-toggle-group"
-                                id="filename-toggle"
-                                role="radiogroup"
-                                aria-label="Filename component position"
-                            >
-                                <label
-                                    ><input
-                                        type="radio"
-                                        class="toggle-button"
-                                        name="filename-toggle"
-                                        value="prefix"
-                                        data-mode="prefix"
-                                        checked
-                                    /><span>Prefix</span></label
-                                >
-                                <label
-                                    ><input
-                                        type="radio"
-                                        class="toggle-button"
-                                        name="filename-toggle"
-                                        value="postfix"
-                                        data-mode="postfix"
-                                    /><span>Postfix</span></label
-                                >
-                            </div>
-                            <input
-                                class="oj-input"
-                                id="prefix-input"
-                                type="text"
-                                spellcheck="false"
-                                placeholder="Enter filename component"
-                            />
-                        </div>
-
-                        <div class="field-group">
-                            <span class="oj-label">Output</span>
-                            <div class="output-path-row">
-                                <div class="oj-path path-display" id="output-path" title=""></div>
-                                <div class="output-folder-actions">
-                                    <button
-                                        id="choose-folder-button"
-                                        class="oj-button oj-button-secondary oj-button-compact"
-                                        type="button"
-                                    >
-                                        Choose Folder
-                                    </button>
-                                    <button
-                                        id="show-output-folder-button"
-                                        class="oj-button oj-button-secondary oj-button-compact"
-                                        type="button"
-                                    >
-                                        Show in Finder
-                                    </button>
+                                        <p id="quality-helper" class="oj-helper">
+                                            JPEG, WEBP and AVIF respect this setting. PNG uses lossless compression and
+                                            preserves 16-bit source channels.
+                                        </p>
+                                    </div>
                                 </div>
-                            </div>
+                            </details>
+                            <details class="oj-accordion" id="transform-section">
+                                <summary aria-controls="transform-body" aria-expanded="false">
+                                    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                                    <span>Transform</span>
+                                    <span class="oj-caption setting-summary" id="transform-summary"></span>
+                                </summary>
+                                <div class="oj-accordion-body" id="transform-body">
+                                    <div id="convert-transform" class="transform-controls"></div>
+                                </div>
+                            </details>
+                            <details class="oj-accordion" id="filename-section">
+                                <summary aria-controls="filename-body" aria-expanded="false">
+                                    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                                    <span>Filename</span>
+                                    <span class="oj-caption setting-summary" id="filename-summary"></span>
+                                </summary>
+                                <div class="oj-accordion-body" id="filename-body">
+                                    <div class="field-group">
+                                        <label class="oj-sr-only" for="prefix-input">Filename</label>
+                                        <div
+                                            class="oj-segmented filename-toggle-group"
+                                            id="filename-toggle"
+                                            role="radiogroup"
+                                            aria-label="Filename component position"
+                                        >
+                                            <label
+                                                ><input
+                                                    type="radio"
+                                                    class="toggle-button"
+                                                    name="filename-toggle"
+                                                    value="prefix"
+                                                    data-mode="prefix"
+                                                    checked
+                                                /><span>Prefix</span></label
+                                            >
+                                            <label
+                                                ><input
+                                                    type="radio"
+                                                    class="toggle-button"
+                                                    name="filename-toggle"
+                                                    value="postfix"
+                                                    data-mode="postfix"
+                                                /><span>Postfix</span></label
+                                            >
+                                        </div>
+                                        <input
+                                            class="oj-input"
+                                            id="prefix-input"
+                                            type="text"
+                                            spellcheck="false"
+                                            placeholder="Enter filename component"
+                                        />
+                                    </div>
+                                </div>
+                            </details>
                         </div>
+                    </div>
+                    <div class="settings-output">
+                        <span class="oj-label">Output</span>
+                        <div class="oj-path path-display" id="output-path"></div>
+                        <div class="output-folder-actions">
+                            <button
+                                id="choose-folder-button"
+                                class="oj-button oj-button-secondary oj-button-compact"
+                                type="button"
+                            >
+                                Choose Folder
+                            </button>
+                            <button
+                                id="show-output-folder-button"
+                                class="oj-button oj-button-secondary oj-button-compact"
+                                type="button"
+                            >
+                                Show in Finder
+                            </button>
+                        </div>
+                        <div class="oj-path path-display" id="preset-directories" hidden></div>
                     </div>
                 </section>
-
                 <button
                     id="image-inspector-scrim"
                     class="image-inspector-scrim"
@@ -529,6 +561,11 @@
                                 step="1"
                                 value="100"
                             />
+                        </div>
+
+                        <div class="field-group">
+                            <span class="oj-label">Transform</span>
+                            <div id="preset-transform" class="transform-controls"></div>
                         </div>
 
                         <div class="field-group">

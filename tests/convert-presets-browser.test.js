@@ -16,7 +16,10 @@ test('Convert keeps the picker open and restores single and custom drafts across
     const { page } = await appBrowser(t, { scenario: 'convert' });
     const bounds = await panelBounds(page);
     const imageCount = (await page.$$('.preview-card')).length;
+    await page.click('#filename-section summary');
+    await page.click('#prefix-input');
     await page.type('#prefix-input', 'manual-');
+    assert.equal(await value(page, '#prefix-input'), 'manual-');
     assert.equal(await text(page, trigger), 'Custom');
     await page.click(trigger);
     assert.deepEqual(await page.$$eval('#convert-presets input[type="checkbox"]', nodes => nodes.map(n => n.value)), ['1', '2', '3']);
@@ -179,6 +182,7 @@ test('single-preset overrides last for one successful export and Finder opens th
     await page.click(trigger);
     await page.click(choice(1));
     await page.press(search, 'Escape');
+    await page.click('#filename-section summary');
     await page.locator('#prefix-input').fill('-web-once');
     await page.click('#choose-folder-button');
     await page.click('#convert-button');

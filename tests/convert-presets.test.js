@@ -22,7 +22,7 @@ test('only the single export uses edited settings, and clearing restores every c
         command: 'bulk_convert_images',
         args: { request: {
             images: [{ path: '/source.png' }], format: 'webp', resize: { width: null, height: 300 },
-            quality: 75, filenameMode: 'prefix', filenameComponent: 'edited-', outputDir: '/temporary',
+            quality: 75, transform: 'identity', filenameMode: 'prefix', filenameComponent: 'edited-', outputDir: '/temporary',
         } },
     });
     selectConvertPresets(state, ['1', '2']);

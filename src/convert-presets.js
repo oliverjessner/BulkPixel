@@ -4,6 +4,8 @@ function settingsSnapshot(settings) {
     return {
         format: settings.format,
         quality: Number(settings.quality),
+        transform: settings.transform ?? 'identity',
+        autoWidth: settings.autoWidth ?? false,
         resizeMode: settings.resizeMode,
         width: String(settings.width ?? ''),
         height: String(settings.height ?? ''),
@@ -65,6 +67,7 @@ export function buildConversionCommand(state) {
             height: state.resizeMode === 'height' && state.height ? Number(state.height) : null,
         },
         quality: state.quality,
+        transform: state.transform ?? 'identity',
         filenameComponent: state.filenameComponent,
         filenameMode: state.filenameMode,
         outputDir: state.outputDirectory,
