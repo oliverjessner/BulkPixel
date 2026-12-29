@@ -10,6 +10,7 @@
         <script src="/vendor/oli-designsystem/theme-init.js" data-oj-theme-storage-key="bulkpixel-theme"></script>
         <link rel="stylesheet" href="/vendor/oli-designsystem/styles.css" />
         <link rel="stylesheet" href="/styles.css" />
+        <link rel="stylesheet" href="/crop.css" />
         <title>BulkPixel</title>
         <script type="module" src="/main.js" defer></script>
     </head>
@@ -302,6 +303,16 @@
                                     <div id="convert-transform" class="transform-controls"></div>
                                 </div>
                             </details>
+                            <details class="oj-accordion" id="crop-section">
+                                <summary aria-controls="crop-body" aria-expanded="false">
+                                    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                                    <span>Crop</span>
+                                    <span class="oj-caption setting-summary" id="crop-summary"></span>
+                                </summary>
+                                <div class="oj-accordion-body" id="crop-body">
+                                    <div id="convert-crop"></div>
+                                </div>
+                            </details>
                             <details class="oj-accordion" id="filename-section">
                                 <summary aria-controls="filename-body" aria-expanded="false">
                                     <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
@@ -566,6 +577,11 @@
                         <div class="field-group">
                             <span class="oj-label">Transform</span>
                             <div id="preset-transform" class="transform-controls"></div>
+                        </div>
+
+                        <div class="field-group">
+                            <span class="oj-label">Crop</span>
+                            <div id="preset-crop"></div>
                         </div>
 
                         <div class="field-group">
@@ -866,6 +882,102 @@
                 </div>
             </footer>
         </div>
+
+        <template id="crop-controls">
+            <fieldset class="crop-controls" aria-label="Crop">
+                <div data-crop-mode class="oj-segmented" role="radiogroup" aria-label="Crop mode">
+                    <label><input type="radio" value="original" /><span>Original</span></label>
+                    <label><input type="radio" value="ratio" /><span>Ratio</span></label>
+                    <label><input type="radio" value="size" /><span>Size</span></label>
+                    <label><input type="radio" value="edges" /><span>Edges</span></label>
+                </div>
+                <div data-ratio-row class="field-row">
+                    <div class="crop-ratio-select">
+                        <select class="oj-select" data-ratios aria-label="Aspect ratio"></select>
+                        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                    </div>
+                    <button class="oj-icon-button" type="button" data-swap aria-label="Swap ratio" title="Swap ratio">
+                        <i class="fa-solid fa-right-left" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <div class="crop-fields" data-fields="ratio"></div>
+                <div class="crop-fields" data-fields="size"></div>
+                <div data-position class="crop-position">
+                    <div class="oj-stack">
+                        <span class="oj-label">Position</span>
+                        <span class="oj-caption" data-position-label></span>
+                    </div>
+                    <div class="crop-anchors" role="radiogroup" aria-label="Crop position"></div>
+                </div>
+                <div class="crop-fields" data-fields="edges"></div>
+                <label class="oj-check" data-link-row
+                    ><input type="checkbox" class="oj-checkbox" data-link-edges /> Link all edges</label
+                >
+                <p class="oj-helper crop-warning" data-warning role="status" hidden></p>
+                <div class="crop-actions">
+                    <button type="button" class="oj-button oj-button-secondary oj-button-compact" data-adjust-crop>
+                        <i class="fa-solid fa-crop-simple" aria-hidden="true"></i>Adjust Crop
+                    </button>
+                    <button
+                        type="button"
+                        class="oj-button oj-button-ghost oj-button-compact"
+                        data-reset-crop
+                        aria-label="Reset crop"
+                    >
+                        Reset
+                    </button>
+                </div>
+            </fieldset>
+        </template>
+
+        <dialog
+            id="crop-dialog"
+            data-oj-dialog
+            class="oj-dialog crop-dialog"
+            aria-labelledby="crop-title"
+            aria-describedby="crop-scope"
+        >
+            <div class="oj-dialog-header">
+                <div>
+                    <h2 class="oj-dialog-title" id="crop-title">Adjust Crop</h2>
+                    <p class="oj-caption" id="crop-scope">This crop applies to the entire batch.</p>
+                </div>
+                <div class="oj-inline">
+                    <button type="button" class="oj-icon-button" data-previous aria-label="Previous image">
+                        <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                    </button>
+                    <span class="oj-caption" data-counter></span>
+                    <button type="button" class="oj-icon-button" data-next aria-label="Next image">
+                        <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="oj-dialog-body">
+                <div class="crop-reference oj-small" data-reference></div>
+                <div class="crop-stage">
+                    <div class="crop-image">
+                        <img alt="" draggable="false" />
+                        <div
+                            class="crop-selection"
+                            tabindex="0"
+                            role="group"
+                            aria-label="Crop rectangle"
+                            aria-describedby="crop-keys"
+                        ></div>
+                    </div>
+                </div>
+                <p data-result class="oj-small" role="status"></p>
+                <div class="crop-fields" data-edit-fields></div>
+                <p class="oj-caption" id="crop-keys"></p>
+            </div>
+            <div class="oj-dialog-footer">
+                <button class="oj-button oj-button-ghost" data-reset type="button">Reset</button>
+                <button class="oj-button oj-button-secondary" data-oj-dialog-close="cancel" type="button">
+                    Cancel
+                </button>
+                <button class="oj-button oj-button-primary" data-apply type="button">Apply to Batch</button>
+            </div>
+        </dialog>
 
         <dialog
             id="url-import-dialog"

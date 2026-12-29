@@ -43,7 +43,10 @@ function setSummary(element, value) {
 }
 
 export function renderExportSections(state, elements) {
-    const error = state.selectedPresetIds.length < 2 && state.validationMessage;
+    const error =
+        state.selectedPresetIds.length < 2 &&
+        state.validationMessage !== state.cropCheck?.error &&
+        state.validationMessage;
     setSummary(elements.conversionSummary, error || conversionSummary(state));
     elements.conversionSummary.classList.toggle('setting-error', Boolean(error));
     setSummary(elements.transformSummary, transformLabel(state.transform));
