@@ -10,7 +10,7 @@ BulkPixel is a batch image converter for macOS.<br>
 It converts and resizes whole batches so you can skip editing each image by hand.<br>
 All image conversion runs locally on your Mac.
 
-![BulkPixel main view with five images queued and export, resize, quality and filename settings](src/assets/mockups/bulkpixel.webp)
+![BulkPixel with five images queued and the Conversion and Transform controls open](src/assets/mockups/bulkpixel.webp)
 
 Drag images from Finder, choose **Open With → BulkPixel** or import images from a website. Choose an export format, size and output folder, then convert the batch in one step. Save settings as a preset to prepare the next batch the same way.
 
@@ -18,6 +18,7 @@ Drag images from Finder, choose **Open With → BulkPixel** or import images fro
 
 - Import JPEG, PNG, WebP, AVIF, SVG, HEIC/HEIF, TIFF, GIF, JPEG XL, JPEG 2000 and ICO images.
 - Export batches to JPEG, PNG, WebP or AVIF.
+- Rotate and flip the batch with an immediate thumbnail preview.
 - Resize by width or height while keeping aspect ratios, and control JPEG, WebP and AVIF quality.
 - Add filename prefixes or postfixes and choose where exports are saved.
 - Download images from public image and website URLs, or send images from your browser.
@@ -52,10 +53,10 @@ Homebrew also installs the `bulkpixel` command. Use it to convert batches and ma
 bulkpixel convert \
   --input ./photo.jpg ./screenshot.png \
   --output-dir ./exports \
-  --format webp --width 1200 --quality 85
+  --format webp --rotate 90 --flip-horizontal --width 1200 --quality 85
 ```
 
-Pass multiple preset names to `--preset` to export several versions of each image in one run. Give each preset a unique prefix or postfix.
+This example rotates each image clockwise, flips it horizontally and then resizes it to 1200 pixels wide. Pass multiple preset names to `--preset` to export several versions of each image in one run. Give each preset a unique prefix or postfix.
 
 See the [CLI documentation](docs/CLI.md) for all commands and options.
 
@@ -75,9 +76,13 @@ Search EXIF, IPTC and XMP metadata and switch between readable labels and raw fi
 
 ![BulkPixel Image Info panel showing dimensions, color details and metadata beside the image queue](src/assets/mockups/image_inspector.webp)
 
-## Choose size, quality and filenames
+## Set up an export
 
-Set a width or height, adjust export quality and choose a filename prefix or postfix. Existing files are kept by default: the desktop app adds numbered suffixes for name collisions, and the CLI requires `--overwrite` to replace an existing file.
+Open **Conversion**, **Transform** and **Filename** independently under **Export Settings**. Each closed section summarizes its active settings. BulkPixel remembers which sections were open when you quit. The preset picker and output folder stay visible as you scroll.
+
+Use **Transform** to turn the batch left or right by 90°, rotate it 180° or flip it horizontally or vertically. Each action works on the current preview, including for images you add later. **Reset** in this section clears only the transformation. **Image Info** shows the original dimensions alongside the transformed dimensions.
+
+Choose **Original** size or set a width or height for the transformed image. Adjust quality or use lossless PNG, then add an optional filename prefix or postfix. For existing outputs the desktop app adds numbered suffixes and the CLI requires `--overwrite` to replace a file. Source images stay protected.
 
 ## Reuse conversion presets
 
@@ -85,7 +90,7 @@ Open **Presets** in the Convert view to search saved presets and select one or m
 
 - **Custom** means no preset is selected. **Reset selection** restores your previous manual settings. **Default** resets the conversion settings to their initial values.
 - With **one preset**, you can adjust the settings for this batch without changing the saved preset. A successful export restores the preset values. If an export fails, your edits stay available for a retry.
-- With **multiple presets**, **Export Preview** shows each preset’s saved format, size, quality, filename marker and output folder. Remove a preset with **×** or uncheck it in the list. Returning to one preset restores any temporary edits you made to it.
+- With **multiple presets**, the queue shows the originals. **Export Preview** shows each preset’s saved format, size, quality, transformation, filename marker and output folder. The output area lists the destinations. Remove a preset with **×** or uncheck it in the list. Returning to one preset restores any temporary edits you made to it.
 
 Each preset starts from the original image. For example, 10 images and 3 presets produce 30 files. Give every selected preset a unique, non-empty prefix or postfix. BulkPixel checks for conflicting output names before it starts and shows each result beside its source image.
 

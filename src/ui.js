@@ -12,6 +12,8 @@ import {
     pluralize,
 } from './formatters.js';
 import { createMultiselect, initDropdowns } from './vendor/oli-designsystem/index.js';
+import { renderExportSections } from './export-settings.js';
+import { orientThumbnail, transformedDimensions, transformLabel } from './transform.js';
 
 const presetDropdownCleanups = new WeakMap();
 const presetListSnapshots = new WeakMap();
@@ -105,6 +107,7 @@ export function buildGlobalWatcherStatus(state) {
 }
 
 function renderControls(state, elements) {
+    renderExportSections(state, elements);
     const hasImages = state.images.length > 0;
     elements.dropzone.hidden = hasImages;
     elements.imagesView.hidden = !hasImages;
@@ -269,13 +272,25 @@ function renderPresetPicker(state, elements) {
     if (checked.length !== ids.length || checked.some((id, index) => id !== ids[index])) {
         picker.setValue(ids);
     }
-    presetPickerSnapshots.set(elements.convertPresets, { presets, language, ids });
     const multi = ids.length > 1;
+    const scroll = elements.exportPreview.parentElement;
+    const wasMulti = previous?.ids.length > 1;
+    const settingsOffset = wasMulti ? previous.settingsOffset : scroll.scrollTop;
+    presetPickerSnapshots.set(elements.convertPresets, { presets, language, ids, settingsOffset });
     elements.conversionFields.inert = multi;
     elements.exportPreview.hidden = !multi;
-    elements.exportPresets.replaceChildren(
-        ...(multi ? presets.filter(preset => ids.includes(String(preset.id))).map(buildExportPreset) : [])
-    );
+    elements.outputPath.hidden = multi;
+    elements.outputActions.hidden = multi;
+    elements.presetDirectories.hidden = !multi;
+    const selected = multi ? presets.filter(preset => ids.includes(String(preset.id))) : [];
+    elements.exportPresets.replaceChildren(...selected.map(buildExportPreset));
+    const paths = [...new Set(selected.map(preset => preset.outputDirectory))];
+    elements.presetDirectories.title = paths.join('\n');
+    elements.presetDirectories.textContent =
+        paths.length > 1
+            ? t('{count} output folders', { count: paths.length }) + ' · ' + paths.join(' · ')
+            : (paths[0] ?? '');
+    if (multi !== wasMulti) scroll.scrollTop = multi ? 0 : settingsOffset;
 }
 
 function buildExportPreset(preset) {
@@ -287,13 +302,14 @@ function buildExportPreset(preset) {
     remove.dataset.presetId = String(preset.id);
     remove.setAttribute('aria-label', t('Remove {name}', { name: preset.name }));
     remove.append(buildIcon('xmark'));
-    card.append(buildPresetDetails(preset), remove);
+    card.append(buildPresetDetails(preset, true), remove);
     return card;
 }
 
 function renderPresetForm(state, elements) {
     const form = state.presetForm;
     const isSaving = state.isPresetSaving;
+    elements.renderPresetTransform(form.transform, isSaving);
 
     elements.presetFormTitle.textContent = form.id ? t('Edit Preset') : t('Create Preset');
     elements.presetNameInput.value = form.name;
@@ -623,20 +639,59 @@ function buildSizeComparison(summary) {
     return `${formatBytes(originalSize)} → ${formatBytes(convertedSize)}`;
 }
 
-function renderPreview(state, elements) {
-    if (!state.images.length) {
-        elements.previewList.replaceChildren();
-        return;
-    }
-
-    elements.previewList.replaceChildren(
-        ...state.images.map(image =>
-            buildPreviewCard(image, Boolean(state.inspector?.open && state.inspector.imageId === image.id))
-        )
-    );
+// Multiple exports have no shared orientation. Their cards describe each
+// transform independently, and the queue shows the unmodified source.
+function previewTransform(state) {
+    return state.selectedPresetIds.length > 1 ? 'identity' : state.transform;
 }
 
-function buildPresetDetails(preset) {
+function renderPreview(state, { previewList }) {
+    const transform = previewTransform(state);
+    const language = getLanguage();
+    const cards = new Map(Array.from(previewList.children, card => [card.dataset.imageId, card]));
+    for (const image of state.images) {
+        let card = cards.get(image.id);
+        cards.delete(image.id);
+        if (!card) {
+            card = buildPreviewCard(image);
+            previewList.append(card);
+        }
+        const selected = state.inspector.open && state.inspector.imageId === image.id;
+        if (selected) {
+            card.dataset.ojState = 'selected';
+            card.setAttribute('aria-current', 'true');
+        } else {
+            delete card.dataset.ojState;
+            card.removeAttribute('aria-current');
+        }
+        if (card.dataset.transform !== transform || card.lang !== language) {
+            const thumbnail = card.querySelector('img');
+            orientThumbnail(thumbnail, transform);
+            thumbnail.alt = t('{name} preview', { name: image.name });
+            const { width, height } = transformedDimensions(image, transform);
+            card.querySelector('.preview-subtitle').textContent =
+                `${image.fileType} · ${formatDimensions(width, height)} · ${formatBytes(image.fileSize)}`;
+            card.dataset.transform = transform;
+        }
+        if (card.lang !== language) {
+            card.lang = language;
+            card.querySelector('.remove-image-button').setAttribute(
+                'aria-label',
+                t('Remove {name}', { name: image.name })
+            );
+            card.querySelector('.image-info-button').setAttribute(
+                'aria-label',
+                t('Show image information for {name}', { name: image.name })
+            );
+        }
+        const body = card.querySelector('.preview-body');
+        body.querySelectorAll('.preview-result').forEach(result => result.remove());
+        for (const result of image.results) body.append(buildPreviewResult(image, result));
+    }
+    for (const card of cards.values()) card.remove();
+}
+
+function buildPresetDetails(preset, preview = false) {
     const body = document.createElement('div');
     body.className = 'preset-card-body';
 
@@ -661,6 +716,12 @@ function buildPresetDetails(preset) {
     const details = document.createElement('div');
     details.className = 'preset-card-details';
 
+    if (preview || (preset.transform && preset.transform !== 'identity')) {
+        const transform = document.createElement('p');
+        transform.className = 'oj-small oj-muted';
+        transform.textContent = `${t('Transform')} · ${transformLabel(preset.transform)}`;
+        details.append(transform);
+    }
     details.append(filename, output);
     body.append(name, summary, details);
     return body;
@@ -752,6 +813,8 @@ function buildMagicPresetOption(preset, selected, disabled) {
     const details = document.createElement('small');
     details.className = 'oj-small oj-muted';
     details.textContent = `${preset.format.toUpperCase()} · ${buildPresetResolutionText(preset)}`;
+    if (preset.transform && preset.transform !== 'identity')
+        details.textContent += ` · ${transformLabel(preset.transform)}`;
     copy.append(name, details);
     label.append(input, copy);
     return label;
@@ -843,27 +906,21 @@ function buildPresetEmptyState(message) {
     return emptyState;
 }
 
-function buildPreviewCard(image, selected = false) {
+function buildPreviewCard(image) {
     const card = document.createElement('article');
     card.className = 'oj-card oj-panel-interactive preview-card';
     card.dataset.imageId = image.id;
-    if (selected) {
-        card.dataset.ojState = 'selected';
-        card.setAttribute('aria-current', 'true');
-    }
 
     const thumbWrap = document.createElement('div');
     thumbWrap.className = 'thumb-wrap';
 
     const previewImage = document.createElement('img');
     previewImage.src = image.previewDataUrl;
-    previewImage.alt = t('{name} preview', { name: image.name });
 
     const removeButton = document.createElement('button');
     removeButton.className = 'oj-icon-button thumb-remove-button remove-image-button';
     removeButton.type = 'button';
     removeButton.dataset.imageId = image.id;
-    removeButton.setAttribute('aria-label', t('Remove {name}', { name: image.name }));
 
     removeButton.append(buildIcon('xmark'));
 
@@ -884,7 +941,6 @@ function buildPreviewCard(image, selected = false) {
 
     const subtitle = document.createElement('p');
     subtitle.className = 'oj-caption oj-muted preview-subtitle';
-    subtitle.textContent = `${image.fileType} · ${formatDimensions(image.width, image.height)} · ${formatBytes(image.fileSize)}`;
 
     titleContent.append(name, subtitle);
 
@@ -892,7 +948,6 @@ function buildPreviewCard(image, selected = false) {
     infoButton.className = 'oj-icon-button image-info-button';
     infoButton.type = 'button';
     infoButton.dataset.imageId = image.id;
-    infoButton.setAttribute('aria-label', t('Show image information for {name}', { name: image.name }));
     infoButton.append(buildIcon('circle-info'));
 
     titleRow.append(titleContent, infoButton);
@@ -925,19 +980,24 @@ function renderImageInspector(state, elements) {
     const content =
         inspector.view === 'all'
             ? buildAllMetadataView(inspector)
-            : buildInspectorSummary(image, inspector, state.images);
+            : buildInspectorSummary(image, inspector, state.images, previewTransform(state));
     elements.imageInspectorBody.replaceChildren(content);
 }
 
-function buildInspectorSummary(image, inspector, images) {
+function buildInspectorSummary(image, inspector, images, transform) {
     const container = document.createElement('div');
     container.className = 'image-inspector-summary';
 
     const hero = document.createElement('div');
     hero.className = 'image-inspector-hero';
+    const frame = document.createElement('div');
+    frame.className = 'inspector-thumbnail';
     const thumbnail = document.createElement('img');
     thumbnail.src = image.previewDataUrl;
     thumbnail.alt = t('{name} preview', { name: image.name });
+    orientThumbnail(thumbnail, transform);
+    frame.append(thumbnail);
+    const dimensions = transformedDimensions(image, transform);
     const filename = document.createElement('h3');
     filename.className = 'oj-heading-4';
     filename.title = image.name;
@@ -945,11 +1005,11 @@ function buildInspectorSummary(image, inspector, images) {
     const summary = document.createElement('p');
     summary.className = 'oj-caption oj-muted';
     summary.textContent = [
-        formatDimensions(image.width, image.height),
+        formatDimensions(dimensions.width, dimensions.height),
         formatMegapixels(image.width, image.height),
         formatBytes(image.fileSize),
     ].join(' · ');
-    hero.append(thumbnail, filename, summary);
+    hero.append(frame, filename, summary);
     if (images.length > 1) {
         hero.append(buildInspectorImageNavigation(image, images));
     }
@@ -959,7 +1019,12 @@ function buildInspectorSummary(image, inspector, images) {
     const generalRows = [
         [t('Format'), metadata?.general?.format || image.fileType],
         metadata?.general?.mimeType && [t('MIME Type'), metadata.general.mimeType],
-        [t('Dimensions'), formatDimensions(image.width, image.height)],
+        [t('Original dimensions'), formatDimensions(image.width, image.height)],
+        transform !== 'identity' && [
+            t('Transformed dimensions'),
+            formatDimensions(dimensions.width, dimensions.height),
+        ],
+        transform !== 'identity' && [t('Transform'), transformLabel(transform)],
         [t('Megapixels'), formatMegapixels(image.width, image.height)],
         [t('Aspect ratio'), formatAspectRatio(image.width, image.height)],
         [t('File size'), formatBytes(image.fileSize)],

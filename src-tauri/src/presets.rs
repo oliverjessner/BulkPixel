@@ -1,11 +1,12 @@
 use std::{fs, path::PathBuf, time::Duration};
 
-use rusqlite::{params, Connection, Error as SqlError, OptionalExtension};
+use rusqlite::{params, Connection, Error as SqlError, OptionalExtension, TransactionBehavior};
 use tauri::{AppHandle, Manager};
 use thiserror::Error;
 
 use crate::models::{
     ConversionPreset, ConversionStatistics, ConversionSummary, ExportFormat, SavePresetRequest,
+    Transform,
 };
 
 const DATABASE_FILE: &str = "presets.sqlite3";
@@ -149,7 +150,7 @@ fn list_presets_with_connection(
 ) -> Result<Vec<ConversionPreset>, PresetError> {
     let mut statement = connection.prepare(
         "SELECT id, name, format, resize_mode, width, height, quality, filename_component,
-                filename_mode, output_directory, created_at, updated_at
+                filename_mode, output_directory, created_at, updated_at, transform
          FROM presets
          ORDER BY lower(name) ASC, id ASC",
     )?;
@@ -194,8 +195,9 @@ fn save_preset_with_connection(
                      filename_component = ?7,
                      filename_mode = ?8,
                      output_directory = ?9,
+                     transform = ?10,
                      updated_at = CURRENT_TIMESTAMP
-                 WHERE id = ?10",
+                 WHERE id = ?11",
                 params![
                     request.name,
                     request.format,
@@ -206,6 +208,7 @@ fn save_preset_with_connection(
                     request.filename_component,
                     request.filename_mode,
                     request.output_directory,
+                    request.transform.as_str(),
                     id,
                 ],
             )?;
@@ -220,9 +223,9 @@ fn save_preset_with_connection(
             connection.execute(
                 "INSERT INTO presets (
                     name, format, resize_mode, width, height, quality, filename_component,
-                    filename_mode, output_directory
+                    filename_mode, output_directory, transform
                  )
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     request.name,
                     request.format,
@@ -233,6 +236,7 @@ fn save_preset_with_connection(
                     request.filename_component,
                     request.filename_mode,
                     request.output_directory,
+                    request.transform.as_str(),
                 ],
             )?;
 
@@ -474,6 +478,7 @@ pub(crate) fn initialize_schema(connection: &mut Connection) -> Result<(), Prese
         None => connection.execute_batch(CREATE_PRESETS_TABLE_SQL)?,
     }
 
+    migrate_preset_transform(connection)?;
     initialize_statistics_schema(connection)?;
     connection.execute_batch(CREATE_MAGIC_DIRECTORIES_TABLE_SQL)?;
     migrate_magic_directories_schema(connection)?;
@@ -482,6 +487,33 @@ pub(crate) fn initialize_schema(connection: &mut Connection) -> Result<(), Prese
     migrate_magic_directory_formats_schema(connection)?;
     migrate_magic_directory_presets_schema(connection)?;
 
+    Ok(())
+}
+
+fn migrate_preset_transform(connection: &mut Connection) -> Result<(), PresetError> {
+    let has_transform = |db: &Connection| {
+        db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('presets') WHERE name = 'transform')",
+            [],
+            |row| row.get::<_, bool>(0),
+        )
+    };
+    if has_transform(connection)? {
+        return Ok(());
+    }
+
+    // Both the app and CLI can open the same database for the first time.
+    // Check again under the write lock and leave IDs and foreign keys intact.
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if !has_transform(&transaction)? {
+        transaction.execute(
+            "ALTER TABLE presets ADD COLUMN transform TEXT NOT NULL DEFAULT 'identity'
+             CHECK (transform IN ('identity', 'rotate90', 'rotate180', 'rotate270',
+                                  'flipHorizontal', 'flipVertical', 'transpose', 'transverse'))",
+            [],
+        )?;
+    }
+    transaction.commit()?;
     Ok(())
 }
 
@@ -663,7 +695,7 @@ fn get_preset(connection: &Connection, id: i64) -> Result<ConversionPreset, Pres
     connection
         .query_row(
             "SELECT id, name, format, resize_mode, width, height, quality, filename_component,
-                    filename_mode, output_directory, created_at, updated_at
+                    filename_mode, output_directory, created_at, updated_at, transform
              FROM presets
              WHERE id = ?1",
             params![id],
@@ -681,7 +713,7 @@ fn get_preset_by_name(
     connection
         .query_row(
             "SELECT id, name, format, resize_mode, width, height, quality, filename_component,
-                    filename_mode, output_directory, created_at, updated_at
+                    filename_mode, output_directory, created_at, updated_at, transform
              FROM presets
              WHERE lower(name) = lower(?1)
              LIMIT 1",
@@ -710,6 +742,13 @@ fn map_preset_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConversionPreset>
         output_directory: row.get(9)?,
         created_at: row.get(10)?,
         updated_at: row.get(11)?,
+        transform: Transform::from_value(row.get_ref(12)?.as_str()?).ok_or_else(|| {
+            SqlError::FromSqlConversionFailure(
+                12,
+                rusqlite::types::Type::Text,
+                "Unknown preset transformation".into(),
+            )
+        })?,
     })
 }
 
@@ -813,7 +852,23 @@ mod tests {
         record_cli_usage_with_connection, record_conversion_statistics_with_connection,
         record_watched_folder_conversions_with_connection,
     };
-    use crate::models::{ConversionSummary, ExportFormat};
+    use crate::models::{ConversionSummary, ExportFormat, SavePresetRequest, Transform};
+
+    fn preset_request(folder: &std::path::Path, marker: &str, format: &str) -> SavePresetRequest {
+        SavePresetRequest {
+            id: None,
+            name: format!("Export {marker}"),
+            format: format.into(),
+            resize_mode: "none".into(),
+            width: None,
+            height: None,
+            quality: 85,
+            transform: Transform::Identity,
+            filename_component: marker.into(),
+            filename_mode: "prefix".into(),
+            output_directory: folder.to_string_lossy().to_string(),
+        }
+    }
 
     fn stored_preset(
         connection: &Connection,
@@ -821,22 +876,129 @@ mod tests {
         marker: &str,
         format: &str,
     ) -> crate::models::ConversionPreset {
-        super::save_preset_with_connection(
-            connection,
-            crate::models::SavePresetRequest {
-                id: None,
-                name: format!("Export {marker}"),
-                format: format.into(),
-                resize_mode: "none".into(),
-                width: None,
-                height: None,
-                quality: 85,
-                filename_component: marker.into(),
-                filename_mode: "prefix".into(),
-                output_directory: folder.to_string_lossy().to_string(),
-            },
+        super::save_preset_with_connection(connection, preset_request(folder, marker, format))
+            .expect("store preset")
+    }
+
+    #[test]
+    fn migrates_existing_presets_in_place_with_identity_and_preserves_watched_links() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(super::CREATE_PRESETS_TABLE_SQL)
+            .unwrap();
+        connection
+            .execute_batch(super::CREATE_MAGIC_DIRECTORIES_TABLE_SQL)
+            .unwrap();
+        connection
+            .execute_batch(super::CREATE_MAGIC_DIRECTORY_PRESETS_TABLE_SQL)
+            .unwrap();
+        initialize_statistics_schema(&connection).unwrap();
+        connection.execute_batch(
+            "INSERT INTO presets (id, name, format, resize_mode, width, quality, filename_component,
+                                  filename_mode, output_directory, updated_at)
+             VALUES (42, 'Legacy', 'jpeg', 'width', 321, 78, '_web', 'postfix', '/tmp', '2020-01-02');
+             INSERT INTO magic_directories (id, path) VALUES (9, '/tmp/input');
+             INSERT INTO magic_directory_presets VALUES (9, 42, 0);
+             UPDATE statistics SET jpeg = 6 WHERE id = 1;"
+        ).unwrap();
+
+        initialize_schema(&mut connection).unwrap();
+        let preset = super::get_preset(&connection, 42).unwrap();
+        assert_eq!(preset.transform, Transform::Identity);
+        assert_eq!(preset.updated_at, "2020-01-02");
+        assert_eq!(preset.filename_component, "_web");
+        assert_eq!((preset.width, preset.quality), (Some(321), 78));
+        let linked_id: i64 = connection
+            .query_row(
+                "SELECT preset_id FROM magic_directory_presets WHERE magic_directory_id = 9",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(linked_id, preset.id);
+        assert_eq!(
+            load_statistics_with_connection(&connection).unwrap().amount,
+            6
+        );
+        assert!(connection
+            .execute("UPDATE presets SET transform = 'rotate45'", [])
+            .is_err());
+    }
+
+    #[test]
+    fn saves_and_reloads_all_preset_orientations_on_create_and_update() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        initialize_schema(&mut connection).unwrap();
+        let mut request = preset_request(std::path::Path::new("/tmp"), "test-", "png");
+        for transform in [
+            Transform::Rotate90,
+            Transform::Rotate180,
+            Transform::Rotate270,
+            Transform::FlipHorizontal,
+            Transform::FlipVertical,
+            Transform::Transpose,
+            Transform::Transverse,
+            Transform::Identity,
+        ] {
+            request.transform = transform;
+            let saved = super::save_preset_with_connection(&connection, request.clone()).unwrap();
+            request.id = Some(saved.id);
+            assert_eq!(saved.transform, transform);
+            let payload = serde_json::to_value(&saved).unwrap();
+            assert_eq!(payload["transform"], transform.as_str());
+            let edit: SavePresetRequest = serde_json::from_value(payload).unwrap();
+            assert_eq!(edit.transform, transform);
+            initialize_schema(&mut connection).unwrap();
+            let by_name = super::get_preset_by_name(&connection, &request.name).unwrap();
+            assert_eq!(by_name.transform, transform);
+            let listed = super::list_presets_with_connection(&connection).unwrap();
+            assert_eq!(listed.len(), 1);
+            assert_eq!(listed[0].transform, transform);
+        }
+    }
+
+    #[test]
+    fn multi_export_applies_each_saved_transform_to_original_pixels() {
+        use crate::{image_pipeline::convert_presets, models::ConversionImageInput};
+
+        let mut connection = Connection::open_in_memory().unwrap();
+        initialize_schema(&mut connection).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("photo.png");
+        let original = image::RgbImage::from_fn(3, 2, |x, y| image::Rgb([x as u8, y as u8, 17]));
+        original.save(&path).unwrap();
+        let ids = [
+            ("right-", Transform::Rotate90),
+            ("mirror-", Transform::FlipHorizontal),
+        ]
+        .map(|(marker, transform)| {
+            let mut request = preset_request(folder.path(), marker, "png");
+            request.transform = transform;
+            super::save_preset_with_connection(&connection, request)
+                .unwrap()
+                .id
+        });
+        let presets = super::get_presets_by_ids_with_connection(&connection, &ids).unwrap();
+        let response = convert_presets(
+            &[ConversionImageInput {
+                path: path.to_string_lossy().into_owned(),
+            }],
+            &presets,
+            |_| {},
+            |_, _, _| {},
         )
-        .expect("store preset")
+        .unwrap();
+        assert_eq!(response.summary.success_count, 2);
+        let load = |name| image::open(folder.path().join(name)).unwrap().to_rgb8();
+        assert_eq!(
+            load("right-photo.png"),
+            image::imageops::rotate90(&original)
+        );
+        assert_eq!(
+            load("mirror-photo.png"),
+            image::imageops::flip_horizontal(&original)
+        );
+        assert_eq!(load("photo.png"), original);
     }
 
     #[test]

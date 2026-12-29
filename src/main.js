@@ -10,6 +10,8 @@ import {
 } from './formatters.js';
 import { initPreferences } from './preferences.js';
 import { buildConversionCommand, selectConvertPresets, validatePresetMarkers } from './convert-presets.js';
+import { initExportSections } from './export-settings.js';
+import { composeTransform, createTransformControls, transformedDimensions } from './transform.js';
 import { buildMetadataResults, renderApp, renderConversionActionBar } from './ui.js';
 import { createUrlImporter } from './url-import.js';
 import { createBrowserImports } from './browser-import.js';
@@ -37,6 +39,8 @@ const state = {
     height: '',
     resizeMode: 'width',
     resizeReference: null,
+    autoWidth: true,
+    transform: 'identity',
     quality: 100,
     filenameComponent: '',
     filenameMode: 'prefix',
@@ -209,6 +213,11 @@ function cacheElements() {
     elements.convertPresets = document.querySelector('#convert-presets');
     elements.presetDefault = document.querySelector('#preset-default');
     elements.conversionFields = document.querySelector('#conversion-fields');
+    elements.conversionSummary = document.querySelector('#conversion-summary');
+    elements.transformSummary = document.querySelector('#transform-summary');
+    elements.filenameSummary = document.querySelector('#filename-summary');
+    elements.presetDirectories = document.querySelector('#preset-directories');
+    elements.outputActions = document.querySelector('.settings-output .output-folder-actions');
     elements.exportPreview = document.querySelector('#export-preview');
     elements.exportPresets = document.querySelector('#export-presets');
     elements.formatOptions = [...document.querySelectorAll('#format-toggle .format-option')];
@@ -272,6 +281,19 @@ function cacheElements() {
 }
 
 function bindEvents() {
+    initExportSections(elements.conversionFields);
+    elements.renderTransform = createTransformControls(document.querySelector('#convert-transform'), operation => {
+        state.transform = composeTransform(state.transform, operation);
+        if (state.images.length) syncResizeReference();
+        clearResults();
+        validateState();
+        render();
+    });
+    elements.renderPresetTransform = createTransformControls(document.querySelector('#preset-transform'), operation => {
+        state.presetForm.transform = composeTransform(state.presetForm.transform, operation);
+        render();
+    });
+
     elements.statisticsTrigger.addEventListener('click', () => {
         void openStatistics();
     });
@@ -307,6 +329,7 @@ function bindEvents() {
         if (!state.selectedPresetIds.length) state.filenameComponent = '';
         syncResizeReference();
         clearResults();
+        validateState();
         setStatus('info', t('All images were removed.'));
         render();
     });
@@ -342,6 +365,7 @@ function bindEvents() {
 
     elements.widthInput.addEventListener('input', event => {
         const nextValue = sanitizeNumberInput(event.target.value);
+        state.autoWidth = false;
         state.resizeMode = 'width';
         state.width = nextValue;
         state.height = nextValue ? derivePairedDimension('width', nextValue) : '';
@@ -353,6 +377,7 @@ function bindEvents() {
 
     elements.heightInput.addEventListener('input', event => {
         const nextValue = sanitizeNumberInput(event.target.value);
+        state.autoWidth = false;
         state.resizeMode = 'height';
         state.height = nextValue;
         state.width = nextValue ? derivePairedDimension('height', nextValue) : '';
@@ -602,6 +627,7 @@ function removeImage(imageId) {
     state.metadataByImageId.delete(imageId);
     syncResizeReference();
     clearResults();
+    validateState();
     setStatus('info', t('Image removed.'));
 
     if (removedSelectedImage && state.images.length) {
@@ -1384,6 +1410,8 @@ function applyPresetSelection(ids, options) {
 
 function applyDefaultPresetToConvert() {
     state.format = 'jpeg';
+    state.transform = 'identity';
+    state.autoWidth = true;
     state.quality = 100;
     state.filenameComponent = '';
     state.filenameMode = 'prefix';
@@ -1452,6 +1480,7 @@ function handleMagicDirectoryAction(action, id) {
 function resetPresetFormToCurrentSettings() {
     state.presetForm = buildEmptyPresetForm({
         format: state.format,
+        transform: state.transform,
         resizeMode: state.resizeMode,
         width: state.resizeMode === 'width' ? state.width : '',
         height: state.resizeMode === 'height' ? state.height : '',
@@ -1467,6 +1496,7 @@ function buildEmptyPresetForm(overrides = {}) {
         id: null,
         name: '',
         format: 'jpeg',
+        transform: 'identity',
         resizeMode: 'none',
         width: '',
         height: '',
@@ -1558,6 +1588,7 @@ function buildPresetFormFromPreset(preset) {
         id: preset.id,
         name: preset.name,
         format: preset.format,
+        transform: preset.transform ?? 'identity',
         resizeMode: normalizeResizeMode(preset.resizeMode),
         width: preset.width ? String(preset.width) : '',
         height: preset.height ? String(preset.height) : '',
@@ -1601,6 +1632,7 @@ function buildPresetRequest() {
         id: form.id,
         name: form.name.trim(),
         format: form.format,
+        transform: form.transform,
         resizeMode: form.resizeMode,
         width: form.resizeMode === 'width' && form.width ? Number(form.width) : null,
         height: form.resizeMode === 'height' && form.height ? Number(form.height) : null,
@@ -1721,6 +1753,7 @@ function selectResizeMode(value) {
         return;
     }
 
+    state.autoWidth = nextMode === 'width' && !state.width && !state.images.length;
     if (nextMode === 'none') {
         state.resizeMode = 'none';
         syncResizeReference();
@@ -1754,6 +1787,7 @@ function syncResizeReference() {
         state.resizeReference = null;
         if (state.selectedPresetIds.length) return;
         state.resizeMode = 'width';
+        state.autoWidth = true;
         state.width = '';
         state.height = '';
         return;
@@ -1764,20 +1798,17 @@ function syncResizeReference() {
         image => image.width !== firstImage.width || image.height !== firstImage.height
     );
 
-    state.resizeReference = {
-        width: firstImage.width,
-        height: firstImage.height,
-        mixedSizes,
-    };
+    const { width, height } = transformedDimensions(firstImage, state.transform);
+    state.resizeReference = { width, height, mixedSizes };
 
     if (state.resizeMode === 'none') {
-        state.width = String(firstImage.width);
-        state.height = String(firstImage.height);
+        state.width = String(width);
+        state.height = String(height);
     } else if (state.resizeMode === 'width') {
-        state.width ||= String(firstImage.width);
-        state.height = derivePairedDimension('width', state.width);
-    } else if (state.resizeMode === 'height' && state.height) {
-        state.width = derivePairedDimension('height', state.height);
+        if (state.autoWidth) state.width = String(width);
+        state.height = state.width ? derivePairedDimension('width', state.width) : '';
+    } else if (state.resizeMode === 'height') {
+        state.width = state.height ? derivePairedDimension('height', state.height) : '';
     }
 }
 

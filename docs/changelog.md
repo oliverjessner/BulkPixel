@@ -1,3 +1,10 @@
+# Unreleased
+
+- Expand Conversion, Transform and Filename independently. Export Settings remembers open sections and keeps the preset picker and output folder visible.
+- Rotate and flip images before resizing. Preview the result in the queue, compare dimensions in Image Info and save transformations in presets for manual batches and Watched Folders. Existing presets keep their original orientation.
+- Use `--rotate`, `--flip-horizontal`, `--flip-vertical` and `--reset-transform` in the CLI, including one-time overrides for a single preset. Copy a preset with `presets duplicate`.
+- Protect batch inputs when overwriting existing output files.
+
 # 4.0.0
 
 - Last update of the year 2026! Trying to achieve some parity across PineFetch, NO-BULLSHIT-RSS, BulkPixel, and Pitchary.

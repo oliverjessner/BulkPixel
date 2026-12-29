@@ -1,4 +1,5 @@
 export default {
+    'Cannot overwrite an input image: {path}': 'Eingabebild kann nicht überschrieben werden: {path}',
     'The temporary image folder could not be created.': 'Der temporäre Bildordner konnte nicht erstellt werden.',
     'The temporary image folder could not be protected.': 'Der temporäre Bildordner konnte nicht geschützt werden.',
     'The temporary image folder is unavailable.': 'Der temporäre Bildordner ist nicht verfügbar.',

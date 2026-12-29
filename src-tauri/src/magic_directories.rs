@@ -817,9 +817,9 @@ mod tests {
         image_pipeline::convert_images,
         models::{
             CollisionMode, ConversionImageInput, ConversionPreset, ConversionRequest, ExportFormat,
-            MagicDirectory, ResizeOptions,
+            MagicDirectory, ResizeOptions, Transform,
         },
-        presets::initialize_schema,
+        presets::{get_presets_by_ids_with_connection, initialize_schema},
     };
     use rusqlite::{params, Connection};
     use std::{
@@ -1015,6 +1015,7 @@ mod tests {
                 height: None,
             },
             quality: 90,
+            transform: Transform::Identity,
             filename_component: "_magic".into(),
             filename_mode: "postfix".into(),
             output_dir: output_directory.to_string_lossy().to_string(),
@@ -1026,6 +1027,49 @@ mod tests {
         assert_eq!(response.summary.failure_count, 0);
         assert!(output_directory.join("incoming_magic.png").is_file());
         fs::remove_dir_all(directory).expect("remove temporary directory");
+    }
+
+    #[test]
+    fn watcher_applies_the_linked_presets_current_transform_to_the_original() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        initialize_schema(&mut connection).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("incoming.png");
+        let source = image::RgbImage::from_fn(2, 3, |x, y| image::Rgb([x as u8, y as u8, 41]));
+        source.save(&path).unwrap();
+        let preset_id = insert_preset(&connection, "Rotate PNG", "_rotated");
+        let rule = save_magic_directory_with_connection(
+            &mut connection,
+            SaveMagicDirectoryRequest {
+                id: None,
+                name: "Rotated images".into(),
+                path: folder.path().to_string_lossy().into_owned(),
+                formats: vec!["png".into()],
+                preset_ids: vec![preset_id],
+                enabled: true,
+                overwrite: false,
+            },
+        )
+        .unwrap();
+
+        // A preset edited after linking must apply to the next incoming file.
+        let output = folder.path().join("output");
+        connection
+            .execute(
+                "UPDATE presets SET format = 'png', transform = 'rotate270', output_directory = ?1
+             WHERE id = ?2",
+                params![output.to_string_lossy(), preset_id],
+            )
+            .unwrap();
+        let presets = get_presets_by_ids_with_connection(&connection, &rule.preset_ids).unwrap();
+        let request = preset_conversion_request(&path, &presets[0], rule.overwrite).unwrap();
+        let response = convert_images(request).unwrap();
+        assert_eq!(response.summary.success_count, 1);
+        let rotated = image::open(output.join("incoming_rotated.png"))
+            .unwrap()
+            .to_rgb8();
+        assert_eq!(rotated, image::imageops::rotate270(&source));
+        assert_eq!(image::open(path).unwrap().to_rgb8(), source);
     }
 
     #[test]
@@ -1048,6 +1092,7 @@ mod tests {
             width: None,
             height: None,
             quality: 90,
+            transform: Transform::Identity,
             filename_component: String::new(),
             filename_mode: "postfix".into(),
             output_directory: output_directory.to_string_lossy().into_owned(),

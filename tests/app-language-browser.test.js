@@ -26,6 +26,8 @@ test('language changes live across views and dialogs, preserves the batch and su
     const app = await appBrowser(t, { persist: true, scenario: 'convert' });
     let page = app.page;
     assert.equal(await page.$eval('html', node => node.lang), 'en');
+    await page.click('#filename-section summary');
+    await page.click('#prefix-input');
     await page.type('#prefix-input', 'Settings & {name}');
     const images = await page.$$eval('.preview-card', nodes => nodes.map(node => node.dataset.imageId));
     assert.ok(images.length > 1);
