@@ -399,12 +399,27 @@ async function waitForScenario(cdp, scenario) {
     }
     if (scenario === 'convert') {
         await waitForExpression(cdp, `document.querySelectorAll('.preview-card').length === 5`);
-        await evaluate(cdp, `document.querySelector('#transform-section').open = true`);
+        await evaluate(
+            cdp,
+            `(() => {
+            document.querySelector('#conversion-section').open = false;
+            document.querySelector('#transform-section').open = true;
+            document.querySelector('#crop-section').open = true;
+            document.querySelector('#convert-crop input[value="ratio"]').click();
+        })()`
+        );
         return;
     }
     if (scenario === 'empty') {
         await waitForExpression(cdp, `!document.querySelector('#dropzone').hidden`);
-        await evaluate(cdp, `document.querySelector('#transform-section').open = false`);
+        await evaluate(
+            cdp,
+            `(() => {
+            document.querySelector('#conversion-section').open = true;
+            document.querySelector('#transform-section').open = false;
+            document.querySelector('#crop-section').open = false;
+        })()`
+        );
         return;
     }
     if (scenario === 'presets') {
@@ -430,6 +445,7 @@ async function waitForScenario(cdp, scenario) {
     }
     if (scenario === 'inspector') {
         await waitForExpression(cdp, `document.querySelectorAll('.preview-card').length === 5`);
+        await evaluate(cdp, `document.querySelector('#convert-crop input[value="ratio"]').click()`);
         await evaluate(cdp, `document.querySelector('.image-info-button').click()`);
         await waitForExpression(
             cdp,
