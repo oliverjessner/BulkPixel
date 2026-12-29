@@ -4,6 +4,7 @@ use rusqlite::{params, Connection, Error as SqlError, OptionalExtension, Transac
 use tauri::{AppHandle, Manager};
 use thiserror::Error;
 
+use crate::crop::Crop;
 use crate::models::{
     ConversionPreset, ConversionStatistics, ConversionSummary, ExportFormat, SavePresetRequest,
     Transform,
@@ -150,7 +151,7 @@ fn list_presets_with_connection(
 ) -> Result<Vec<ConversionPreset>, PresetError> {
     let mut statement = connection.prepare(
         "SELECT id, name, format, resize_mode, width, height, quality, filename_component,
-                filename_mode, output_directory, created_at, updated_at, transform
+                filename_mode, output_directory, created_at, updated_at, transform, crop
          FROM presets
          ORDER BY lower(name) ASC, id ASC",
     )?;
@@ -181,6 +182,8 @@ fn save_preset_with_connection(
 ) -> Result<ConversionPreset, PresetError> {
     normalize_request(&mut request);
     validate_request(&request)?;
+    let crop = serde_json::to_string(&request.crop)
+        .map_err(|error| PresetError::Storage(error.to_string()))?;
 
     match request.id {
         Some(id) => {
@@ -196,8 +199,9 @@ fn save_preset_with_connection(
                      filename_mode = ?8,
                      output_directory = ?9,
                      transform = ?10,
+                     crop = ?11,
                      updated_at = CURRENT_TIMESTAMP
-                 WHERE id = ?11",
+                 WHERE id = ?12",
                 params![
                     request.name,
                     request.format,
@@ -209,6 +213,7 @@ fn save_preset_with_connection(
                     request.filename_mode,
                     request.output_directory,
                     request.transform.as_str(),
+                    crop,
                     id,
                 ],
             )?;
@@ -223,9 +228,9 @@ fn save_preset_with_connection(
             connection.execute(
                 "INSERT INTO presets (
                     name, format, resize_mode, width, height, quality, filename_component,
-                    filename_mode, output_directory, transform
+                    filename_mode, output_directory, transform, crop
                  )
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     request.name,
                     request.format,
@@ -237,6 +242,7 @@ fn save_preset_with_connection(
                     request.filename_mode,
                     request.output_directory,
                     request.transform.as_str(),
+                    crop,
                 ],
             )?;
 
@@ -478,7 +484,7 @@ pub(crate) fn initialize_schema(connection: &mut Connection) -> Result<(), Prese
         None => connection.execute_batch(CREATE_PRESETS_TABLE_SQL)?,
     }
 
-    migrate_preset_transform(connection)?;
+    migrate_preset_settings(connection)?;
     initialize_statistics_schema(connection)?;
     connection.execute_batch(CREATE_MAGIC_DIRECTORIES_TABLE_SQL)?;
     migrate_magic_directories_schema(connection)?;
@@ -490,26 +496,33 @@ pub(crate) fn initialize_schema(connection: &mut Connection) -> Result<(), Prese
     Ok(())
 }
 
-fn migrate_preset_transform(connection: &mut Connection) -> Result<(), PresetError> {
-    let has_transform = |db: &Connection| {
+fn migrate_preset_settings(connection: &mut Connection) -> Result<(), PresetError> {
+    let has_column = |db: &Connection, name: &str| {
         db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('presets') WHERE name = 'transform')",
-            [],
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('presets') WHERE name = ?1)",
+            [name],
             |row| row.get::<_, bool>(0),
         )
     };
-    if has_transform(connection)? {
+    if has_column(connection, "transform")? && has_column(connection, "crop")? {
         return Ok(());
     }
 
     // Both the app and CLI can open the same database for the first time.
     // Check again under the write lock and leave IDs and foreign keys intact.
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if !has_transform(&transaction)? {
+    if !has_column(&transaction, "transform")? {
         transaction.execute(
             "ALTER TABLE presets ADD COLUMN transform TEXT NOT NULL DEFAULT 'identity'
              CHECK (transform IN ('identity', 'rotate90', 'rotate180', 'rotate270',
                                   'flipHorizontal', 'flipVertical', 'transpose', 'transverse'))",
+            [],
+        )?;
+    }
+    if !has_column(&transaction, "crop")? {
+        transaction.execute(
+            r#"ALTER TABLE presets ADD COLUMN crop TEXT NOT NULL DEFAULT '{"mode":"original"}'
+               CHECK (json_valid(crop))"#,
             [],
         )?;
     }
@@ -695,7 +708,7 @@ fn get_preset(connection: &Connection, id: i64) -> Result<ConversionPreset, Pres
     connection
         .query_row(
             "SELECT id, name, format, resize_mode, width, height, quality, filename_component,
-                    filename_mode, output_directory, created_at, updated_at, transform
+                    filename_mode, output_directory, created_at, updated_at, transform, crop
              FROM presets
              WHERE id = ?1",
             params![id],
@@ -713,7 +726,7 @@ fn get_preset_by_name(
     connection
         .query_row(
             "SELECT id, name, format, resize_mode, width, height, quality, filename_component,
-                    filename_mode, output_directory, created_at, updated_at, transform
+                    filename_mode, output_directory, created_at, updated_at, transform, crop
              FROM presets
              WHERE lower(name) = lower(?1)
              LIMIT 1",
@@ -728,6 +741,16 @@ fn map_preset_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConversionPreset>
     let width: Option<i64> = row.get(4)?;
     let height: Option<i64> = row.get(5)?;
     let quality: i64 = row.get(6)?;
+    let invalid_crop = |reason: String| {
+        SqlError::FromSqlConversionFailure(
+            13,
+            rusqlite::types::Type::Text,
+            format!("Invalid preset crop: {reason}").into(),
+        )
+    };
+    let crop: Crop = serde_json::from_str(row.get_ref(13)?.as_str()?)
+        .map_err(|error| invalid_crop(error.to_string()))?;
+    crop.validate().map_err(invalid_crop)?;
 
     Ok(ConversionPreset {
         id: row.get(0)?,
@@ -742,6 +765,7 @@ fn map_preset_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConversionPreset>
         output_directory: row.get(9)?,
         created_at: row.get(10)?,
         updated_at: row.get(11)?,
+        crop,
         transform: Transform::from_value(row.get_ref(12)?.as_str()?).ok_or_else(|| {
             SqlError::FromSqlConversionFailure(
                 12,
@@ -815,7 +839,7 @@ fn validate_request(request: &SavePresetRequest) -> Result<(), PresetError> {
         return Err(PresetError::Validation("Choose an output folder.".into()));
     }
 
-    Ok(())
+    request.crop.validate().map_err(PresetError::Validation)
 }
 
 fn is_valid_dimension(value: Option<u32>) -> bool {
@@ -852,6 +876,7 @@ mod tests {
         record_cli_usage_with_connection, record_conversion_statistics_with_connection,
         record_watched_folder_conversions_with_connection,
     };
+    use crate::crop::{Anchor, Crop, Position};
     use crate::models::{ConversionSummary, ExportFormat, SavePresetRequest, Transform};
 
     fn preset_request(folder: &std::path::Path, marker: &str, format: &str) -> SavePresetRequest {
@@ -864,6 +889,7 @@ mod tests {
             height: None,
             quality: 85,
             transform: Transform::Identity,
+            crop: Crop::Original,
             filename_component: marker.into(),
             filename_mode: "prefix".into(),
             output_directory: folder.to_string_lossy().to_string(),
@@ -905,6 +931,7 @@ mod tests {
         initialize_schema(&mut connection).unwrap();
         let preset = super::get_preset(&connection, 42).unwrap();
         assert_eq!(preset.transform, Transform::Identity);
+        assert_eq!(preset.crop, Crop::Original);
         assert_eq!(preset.updated_at, "2020-01-02");
         assert_eq!(preset.filename_component, "_web");
         assert_eq!((preset.width, preset.quality), (Some(321), 78));
@@ -923,6 +950,112 @@ mod tests {
         assert!(connection
             .execute("UPDATE presets SET transform = 'rotate45'", [])
             .is_err());
+    }
+
+    #[test]
+    fn adds_original_crop_to_transform_presets_and_keeps_copies_independent() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(super::CREATE_PRESETS_TABLE_SQL)
+            .unwrap();
+        connection
+            .execute_batch(
+                "ALTER TABLE presets ADD COLUMN transform TEXT NOT NULL DEFAULT 'identity';
+                 INSERT INTO presets (id, name, format, resize_mode, quality, filename_mode,
+                                      output_directory, transform)
+                 VALUES (19, 'Rotated', 'png', 'none', 100, 'prefix', '/tmp', 'rotate90');",
+            )
+            .unwrap();
+        initialize_schema(&mut connection).unwrap();
+        let legacy = super::get_preset(&connection, 19).unwrap();
+        assert_eq!(legacy.transform, Transform::Rotate90);
+        assert_eq!(legacy.crop, Crop::Original);
+
+        let mut payload = serde_json::to_value(&legacy).unwrap();
+        payload.as_object_mut().unwrap().remove("crop");
+        let mut edit: SavePresetRequest = serde_json::from_value(payload).unwrap();
+        assert_eq!(edit.crop, Crop::Original);
+        edit.crop = Crop::Ratio {
+            width: 1200,
+            height: 630,
+            position: Position::Custom { x: 0.25, y: 0.75 },
+        };
+        let updated = super::save_preset_with_connection(&connection, edit.clone()).unwrap();
+        assert_eq!(updated.crop, edit.crop);
+        let mut copy: SavePresetRequest =
+            serde_json::from_value(serde_json::to_value(&updated).unwrap()).unwrap();
+        copy.id = None;
+        copy.name = "Rotated Copy".into();
+        let duplicate = super::save_preset_with_connection(&connection, copy.clone()).unwrap();
+        assert_ne!(duplicate.id, legacy.id);
+        assert_eq!(duplicate.crop, updated.crop);
+        copy.id = Some(duplicate.id);
+        copy.crop = Crop::Original;
+        super::save_preset_with_connection(&connection, copy).unwrap();
+        initialize_schema(&mut connection).unwrap();
+        let saved = super::list_presets_with_connection(&connection).unwrap();
+        assert_eq!(saved[0].crop, updated.crop);
+        assert_eq!(saved[1].crop, Crop::Original);
+        assert!(saved
+            .iter()
+            .all(|preset| preset.transform == Transform::Rotate90));
+    }
+
+    #[test]
+    fn normalized_positions_keep_the_same_pixel_after_json_storage() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        initialize_schema(&mut connection).unwrap();
+        let mut request = preset_request(std::path::Path::new("/tmp"), "exact-", "png");
+        request.crop = Crop::Size {
+            width: 3,
+            height: 2,
+            // Rounding away a single bit during JSON parsing would put x just below 15.5.
+            position: Position::Custom {
+                x: 15.5 / 17.0,
+                y: 0.5,
+            },
+        };
+        let saved = super::save_preset_with_connection(&connection, request).unwrap();
+        assert_eq!(saved.crop.rectangle(20, 2).unwrap().x, 16);
+    }
+
+    #[test]
+    fn invalid_crop_never_overwrites_or_silently_disables_a_saved_crop() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        initialize_schema(&mut connection).unwrap();
+        let mut request = preset_request(std::path::Path::new("/tmp"), "test-", "png");
+        request.crop = Crop::Ratio {
+            width: 4,
+            height: 3,
+            position: Position::Anchor(Anchor::TopRight),
+        };
+        let saved = super::save_preset_with_connection(&connection, request.clone()).unwrap();
+        request.id = Some(saved.id);
+        request.crop = Crop::Size {
+            width: 20,
+            height: 10,
+            position: Position::Custom { x: 1.1, y: 0.5 },
+        };
+        assert!(super::save_preset_with_connection(&connection, request).is_err());
+        assert_eq!(
+            super::get_preset_by_name(&connection, &saved.name)
+                .unwrap()
+                .crop,
+            saved.crop
+        );
+        assert!(connection
+            .execute("UPDATE presets SET crop = 'invalid'", [])
+            .is_err());
+        for invalid in [
+            r#"{"mode":"ratio","width":0,"height":3,"position":"center"}"#,
+            r#"{"mode":"unsupported"}"#,
+        ] {
+            connection
+                .execute("UPDATE presets SET crop = ?1", [invalid])
+                .unwrap();
+            let error = super::get_preset(&connection, saved.id).unwrap_err();
+            assert!(error.to_string().contains("Invalid preset crop"));
+        }
     }
 
     #[test]
@@ -997,6 +1130,73 @@ mod tests {
         assert_eq!(
             load("mirror-photo.png"),
             image::imageops::flip_horizontal(&original)
+        );
+        assert_eq!(load("photo.png"), original);
+    }
+
+    #[test]
+    fn multi_export_crops_transformed_originals_and_counts_only_compatible_outputs() {
+        use crate::{image_pipeline::convert_presets, models::ConversionImageInput};
+
+        let mut connection = Connection::open_in_memory().unwrap();
+        initialize_schema(&mut connection).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("photo.png");
+        let original =
+            image::RgbImage::from_fn(4, 3, |x, y| image::Rgb([x as u8 * 50, y as u8 * 80, 17]));
+        original.save(&path).unwrap();
+
+        let mut right = preset_request(folder.path(), "right-", "png");
+        right.transform = Transform::Rotate90;
+        right.crop = Crop::Size {
+            width: 2,
+            height: 2,
+            position: Position::Anchor(Anchor::TopRight),
+        };
+        let mut mirror = preset_request(folder.path(), "mirror-", "png");
+        mirror.transform = Transform::FlipHorizontal;
+        mirror.crop = Crop::Edges {
+            top: 1,
+            right: 0,
+            bottom: 0,
+            left: 1,
+        };
+        mirror.resize_mode = "width".into();
+        mirror.width = Some(6);
+        let mut oversized = preset_request(folder.path(), "large-", "png");
+        oversized.crop = Crop::Size {
+            width: 5,
+            height: 1,
+            position: Position::default(),
+        };
+
+        let presets = [right, oversized, mirror]
+            .map(|request| super::save_preset_with_connection(&connection, request).unwrap());
+        let response = convert_presets(
+            &[ConversionImageInput {
+                path: path.to_string_lossy().into_owned(),
+            }],
+            &presets,
+            |_| {},
+            |format, summary, duration| {
+                record_conversion_statistics_with_connection(&connection, format, summary, duration)
+                    .unwrap()
+            },
+        )
+        .unwrap();
+        assert_eq!(response.summary.success_count, 2);
+        assert_eq!(response.summary.failure_count, 1);
+        assert_eq!(load_statistics_with_connection(&connection).unwrap().png, 2);
+        assert!(!folder.path().join("large-photo.png").exists());
+        let load = |name| image::open(folder.path().join(name)).unwrap().to_rgb8();
+        assert_eq!(
+            load("right-photo.png"),
+            image::RgbImage::from_fn(2, 2, |x, y| original[(y, 1 - x)])
+        );
+        let cropped = image::RgbImage::from_fn(3, 2, |x, y| original[(2 - x, y + 1)]);
+        assert_eq!(
+            load("mirror-photo.png"),
+            image::imageops::resize(&cropped, 6, 4, image::imageops::FilterType::Lanczos3)
         );
         assert_eq!(load("photo.png"), original);
     }

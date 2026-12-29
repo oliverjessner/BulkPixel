@@ -814,6 +814,7 @@ mod tests {
         CascadeContext, CascadeStop, SaveMagicDirectoryRequest, MAX_CASCADE_DEPTH,
     };
     use crate::{
+        crop::Crop,
         image_pipeline::convert_images,
         models::{
             CollisionMode, ConversionImageInput, ConversionPreset, ConversionRequest, ExportFormat,
@@ -1016,6 +1017,7 @@ mod tests {
             },
             quality: 90,
             transform: Transform::Identity,
+            crop: Crop::Original,
             filename_component: "_magic".into(),
             filename_mode: "postfix".into(),
             output_dir: output_directory.to_string_lossy().to_string(),
@@ -1030,7 +1032,7 @@ mod tests {
     }
 
     #[test]
-    fn watcher_applies_the_linked_presets_current_transform_to_the_original() {
+    fn watcher_applies_the_linked_presets_current_transform_and_crop_to_the_original() {
         let mut connection = Connection::open_in_memory().unwrap();
         initialize_schema(&mut connection).unwrap();
         let folder = tempfile::tempdir().unwrap();
@@ -1069,6 +1071,27 @@ mod tests {
             .unwrap()
             .to_rgb8();
         assert_eq!(rotated, image::imageops::rotate270(&source));
+
+        // The bottom-right of the rotated image corresponds to the original's left edge.
+        connection
+            .execute(
+                "UPDATE presets SET crop = ?1 WHERE id = ?2",
+                params![
+                    r#"{"mode":"size","width":2,"height":1,"position":"bottom-right"}"#,
+                    preset_id
+                ],
+            )
+            .unwrap();
+        let presets = get_presets_by_ids_with_connection(&connection, &rule.preset_ids).unwrap();
+        let request = preset_conversion_request(&path, &presets[0], rule.overwrite).unwrap();
+        let response = convert_images(request).unwrap();
+        assert_eq!(response.summary.success_count, 1);
+        let cropped = image::open(output.join("incoming_rotated_1.png"))
+            .unwrap()
+            .to_rgb8();
+        assert_eq!(cropped.dimensions(), (2, 1));
+        assert_eq!(cropped[(0, 0)], source[(0, 1)]);
+        assert_eq!(cropped[(1, 0)], source[(0, 2)]);
         assert_eq!(image::open(path).unwrap().to_rgb8(), source);
     }
 
@@ -1093,6 +1116,7 @@ mod tests {
             height: None,
             quality: 90,
             transform: Transform::Identity,
+            crop: Crop::Original,
             filename_component: String::new(),
             filename_mode: "postfix".into(),
             output_directory: output_directory.to_string_lossy().into_owned(),

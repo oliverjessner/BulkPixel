@@ -11,6 +11,9 @@ import {
 import { initPreferences } from './preferences.js';
 import { buildConversionCommand, selectConvertPresets, validatePresetMarkers } from './convert-presets.js';
 import { initExportSections } from './export-settings.js';
+import { activeCrop, checkCrops, cropDraft, cropError, cropRect, exportDimensions } from './crop.js';
+import { createCropControls } from './crop-controls.js';
+import { createCropEditor } from './crop-editor.js';
 import { composeTransform, createTransformControls, transformedDimensions } from './transform.js';
 import { buildMetadataResults, renderApp, renderConversionActionBar } from './ui.js';
 import { createUrlImporter } from './url-import.js';
@@ -41,6 +44,8 @@ const state = {
     resizeReference: null,
     autoWidth: true,
     transform: 'identity',
+    cropDraft: cropDraft(),
+    cropCheck: { issues: new Map() },
     quality: 100,
     filenameComponent: '',
     filenameMode: 'prefix',
@@ -94,6 +99,7 @@ let browserImports;
 
 window.addEventListener('DOMContentLoaded', async () => {
     cacheElements();
+    bindCropControls();
     const appInfo = await loadAppInfo();
     state.appVersion = appInfo.version;
     const about = createAppAbout({ appInfo, eventApi, invoke });
@@ -104,7 +110,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         invoke,
         onLanguageChange() {
             // Rephrase an existing warning without validating an untouched form.
-            if (state.validationMessage) validateState();
+            if (state.validationMessage || state.cropCheck.warning) validateState();
             renderStatistics();
             render();
         },
@@ -280,14 +286,47 @@ function cacheElements() {
     elements.magicList = document.querySelector('#magic-list');
 }
 
+function bindCropControls() {
+    elements.cropSummary = document.querySelector('#crop-summary');
+    const adjust = createCropEditor(document.querySelector('#crop-dialog'), invoke);
+    function bind(selector, settings, commit) {
+        return createCropControls(
+            document.querySelector(selector),
+            () => settings().cropDraft,
+            commit,
+            trigger => adjust(trigger, state.images, settings(), state.inspector.imageId, commit)
+        );
+    }
+    elements.renderCrop = bind(
+        '#convert-crop',
+        () => state,
+        draft => {
+            state.cropDraft = draft;
+            refreshImageSettings();
+        }
+    );
+    elements.renderPresetCrop = bind(
+        '#preset-crop',
+        () => state.presetForm,
+        draft => {
+            state.presetForm.cropDraft = draft;
+            render();
+        }
+    );
+}
+
+function refreshImageSettings() {
+    if (state.images.length) syncResizeReference();
+    clearResults();
+    validateState();
+    render();
+}
+
 function bindEvents() {
     initExportSections(elements.conversionFields);
     elements.renderTransform = createTransformControls(document.querySelector('#convert-transform'), operation => {
         state.transform = composeTransform(state.transform, operation);
-        if (state.images.length) syncResizeReference();
-        clearResults();
-        validateState();
-        render();
+        refreshImageSettings();
     });
     elements.renderPresetTransform = createTransformControls(document.querySelector('#preset-transform'), operation => {
         state.presetForm.transform = composeTransform(state.presetForm.transform, operation);
@@ -505,7 +544,7 @@ function bindEvents() {
     });
 
     document.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || !state.inspector.open) {
+        if (event.key !== 'Escape' || !state.inspector.open || document.querySelector('dialog[open]')) {
             return;
         }
         event.preventDefault();
@@ -1402,15 +1441,13 @@ async function handleBulkConvert() {
 
 function applyPresetSelection(ids, options) {
     selectConvertPresets(state, ids, options);
-    if (state.images.length) syncResizeReference();
-    clearResults();
-    validateState();
-    render();
+    refreshImageSettings();
 }
 
 function applyDefaultPresetToConvert() {
     state.format = 'jpeg';
     state.transform = 'identity';
+    state.cropDraft = cropDraft();
     state.autoWidth = true;
     state.quality = 100;
     state.filenameComponent = '';
@@ -1481,6 +1518,7 @@ function resetPresetFormToCurrentSettings() {
     state.presetForm = buildEmptyPresetForm({
         format: state.format,
         transform: state.transform,
+        cropDraft: structuredClone(state.cropDraft),
         resizeMode: state.resizeMode,
         width: state.resizeMode === 'width' ? state.width : '',
         height: state.resizeMode === 'height' ? state.height : '',
@@ -1497,6 +1535,7 @@ function buildEmptyPresetForm(overrides = {}) {
         name: '',
         format: 'jpeg',
         transform: 'identity',
+        cropDraft: cropDraft(),
         resizeMode: 'none',
         width: '',
         height: '',
@@ -1589,6 +1628,7 @@ function buildPresetFormFromPreset(preset) {
         name: preset.name,
         format: preset.format,
         transform: preset.transform ?? 'identity',
+        cropDraft: cropDraft(preset.crop),
         resizeMode: normalizeResizeMode(preset.resizeMode),
         width: preset.width ? String(preset.width) : '',
         height: preset.height ? String(preset.height) : '',
@@ -1633,6 +1673,7 @@ function buildPresetRequest() {
         name: form.name.trim(),
         format: form.format,
         transform: form.transform,
+        crop: activeCrop(form.cropDraft),
         resizeMode: form.resizeMode,
         width: form.resizeMode === 'width' && form.width ? Number(form.width) : null,
         height: form.resizeMode === 'height' && form.height ? Number(form.height) : null,
@@ -1645,6 +1686,8 @@ function buildPresetRequest() {
 
 function validatePresetForm() {
     const form = state.presetForm;
+    const error = cropError(activeCrop(form.cropDraft));
+    if (error) return error;
 
     if (form.name.trim().length <= 3) {
         return t('Preset name must be longer than 3 characters.');
@@ -1713,9 +1756,22 @@ function normalizeResizeMode(value) {
 
 function validateState() {
     let message = '';
-
-    if (state.selectedPresetIds.length > 1) {
-        message = validatePresetMarkers(state.selectedPresetIds.map(findPresetById));
+    const multi = state.selectedPresetIds.length > 1;
+    const settings = multi
+        ? state.selectedPresetIds.map(findPresetById)
+        : [
+              {
+                  transform: state.transform,
+                  crop: activeCrop(state.cropDraft),
+                  format: state.format,
+                  resizeMode: state.resizeMode,
+                  width: state.width,
+                  height: state.height,
+              },
+          ];
+    state.cropCheck = checkCrops(state.images, settings);
+    if (multi) {
+        message = validatePresetMarkers(settings);
     } else if (!state.images.length && !state.width && !state.height) {
         // The first import supplies the initial dimensions.
         message = '';
@@ -1725,8 +1781,8 @@ function validateState() {
         message = t('Height must be between 1 and {max}.', { max: MAX_RESIZE_DIMENSION });
     }
 
-    state.validationMessage = message;
-    return message;
+    state.validationMessage = message || state.cropCheck.error || '';
+    return state.validationMessage;
 }
 
 function isValidResizeDimension(value) {
@@ -1735,8 +1791,8 @@ function isValidResizeDimension(value) {
 }
 
 function clearResults() {
+    if (state.summary) state.images = state.images.map(image => ({ ...image, results: [] }));
     state.summary = null;
-    state.images = state.images.map(image => ({ ...image, results: [] }));
     state.status = {
         kind: 'info',
         text: state.images.length ? t('Ready to convert.') : t('Choose images to begin.'),
@@ -1756,7 +1812,8 @@ function selectResizeMode(value) {
     state.autoWidth = nextMode === 'width' && !state.width && !state.images.length;
     if (nextMode === 'none') {
         state.resizeMode = 'none';
-        syncResizeReference();
+        if (state.images.length) syncResizeReference();
+        else state.width = state.height = '';
     } else if (nextMode === 'width') {
         const nextWidth = resizeStartingValue(state.width, state.resizeReference?.width);
         state.resizeMode = 'width';
@@ -1793,12 +1850,19 @@ function syncResizeReference() {
         return;
     }
 
-    const [firstImage] = state.images;
-    const mixedSizes = state.images.some(
-        image => image.width !== firstImage.width || image.height !== firstImage.height
-    );
-
-    const { width, height } = transformedDimensions(firstImage, state.transform);
+    const crop = activeCrop(state.cropDraft);
+    let reference;
+    let mixedSizes = false;
+    for (const image of state.images) {
+        const rect = cropRect(transformedDimensions(image, state.transform), crop);
+        if (rect.error) continue;
+        reference ??= rect;
+        if (rect.width !== reference.width || rect.height !== reference.height) {
+            mixedSizes = true;
+            break;
+        }
+    }
+    const { width, height } = reference ?? transformedDimensions(state.images[0], state.transform);
     state.resizeReference = { width, height, mixedSizes };
 
     if (state.resizeMode === 'none') {
@@ -1822,13 +1886,8 @@ function derivePairedDimension(mode, rawValue) {
         return '';
     }
 
-    if (mode === 'width') {
-        const derived = Math.round((numericValue * state.resizeReference.height) / state.resizeReference.width);
-        return String(Math.max(1, derived));
-    }
-
-    const derived = Math.round((numericValue * state.resizeReference.width) / state.resizeReference.height);
-    return String(Math.max(1, derived));
+    const output = exportDimensions(state.resizeReference, { resizeMode: mode, [mode]: numericValue });
+    return String(mode === 'width' ? output.height : output.width);
 }
 
 function normalizeDialogSelection(selection) {

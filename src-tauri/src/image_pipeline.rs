@@ -17,6 +17,7 @@ use jxl_oxide::integration::JxlDecoder;
 use resvg::{tiny_skia, usvg};
 use thiserror::Error;
 
+use crate::crop::{Crop, CropRect};
 use crate::models::{
     sanitize_component, validate_multiple_preset_markers, CollisionMode, ConversionImageInput,
     ConversionItemResult, ConversionPreset, ConversionRequest, ConversionResponse,
@@ -277,31 +278,47 @@ fn validate_request(request: &ConversionRequest) -> Result<(), AppError> {
         ));
     }
 
-    Ok(())
+    request.crop.validate().map_err(AppError::Validation)
 }
 
 fn is_valid_resize_dimension(value: u32) -> bool {
     (1..=MAX_RESIZE_DIMENSION).contains(&value)
 }
 
-fn load_single_image(path: &Path) -> Result<LoadedImage, AppError> {
-    validate_input_extension(path)?;
-
-    let metadata = fs::metadata(path)?;
-    let (width, height, preview_data_url) = if is_svg(path) {
+fn preview_image(
+    path: &Path,
+    max_width: u32,
+    max_height: u32,
+) -> Result<(u32, u32, String), AppError> {
+    let (width, height, preview) = if is_svg(path) {
         let tree = load_svg_tree(path)?;
         let (width, height) = svg_dimensions(&tree);
-        let (preview_width, preview_height) =
-            fit_dimensions(width, height, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
+        let (preview_width, preview_height) = fit_dimensions(width, height, max_width, max_height);
         let preview = rasterize_svg(&tree, preview_width, preview_height)?;
-        let preview_data_url = build_preview_data_url(&preview)?;
-        (width, height, preview_data_url)
+        (width, height, preview)
     } else {
         let image = load_raster_image(path)?;
         let (width, height) = image.dimensions();
-        let preview_data_url = build_preview_data_url(&image)?;
-        (width, height, preview_data_url)
+        let preview = if width > max_width || height > max_height {
+            image.thumbnail(max_width, max_height)
+        } else {
+            image
+        };
+        (width, height, preview)
     };
+    Ok((width, height, build_preview_data_url(preview)?))
+}
+
+pub fn crop_preview(path: &Path) -> Result<String, AppError> {
+    validate_input_extension(path)?;
+    let (_, _, url) = preview_image(path, 1400, 1000)?;
+    Ok(url)
+}
+
+fn load_single_image(path: &Path) -> Result<LoadedImage, AppError> {
+    validate_input_extension(path)?;
+    let metadata = fs::metadata(path)?;
+    let (width, height, preview_data_url) = preview_image(path, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT)?;
 
     Ok(LoadedImage {
         path: path.to_string_lossy().to_string(),
@@ -333,24 +350,18 @@ fn convert_single_image(
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_else(|| input_path.to_string_lossy().to_string());
 
-    let mut image = if is_svg(input_path) {
+    let resized = if is_svg(input_path) {
         let tree = load_svg_tree(input_path)?;
-        let (source_width, source_height) = svg_dimensions(&tree);
-        // Map the requested output axis back to SVG space so even very large
-        // vectors rasterize just once at the exact export resolution.
-        let (width, height) = if request.transform.swaps_axes() {
-            (request.resize.height, request.resize.width)
-        } else {
-            (request.resize.width, request.resize.height)
-        };
-        let (target_width, target_height) =
-            resize_dimensions(source_width, source_height, width, height);
-        rasterize_svg(&tree, target_width, target_height)?
+        render_svg_export(&tree, request)?
     } else {
-        load_raster_image(input_path)?
+        let mut image = load_raster_image(input_path)?;
+        apply_transform(&mut image, request.transform);
+        let (rect, target) = export_geometry(request, image.dimensions(), image.color())?;
+        if (rect.width, rect.height) != image.dimensions() {
+            image = image.crop_imm(rect.x, rect.y, rect.width, rect.height);
+        }
+        resize_image(image, target)
     };
-    apply_transform(&mut image, request.transform);
-    let resized = resize_image(image, request.resize.width, request.resize.height);
     let (converted_width, converted_height) = resized.dimensions();
 
     let bytes = encode_image(&resized, &request.format, request.quality)?;
@@ -450,18 +461,60 @@ fn apply_transform(image: &mut DynamicImage, transform: Transform) {
     });
 }
 
-fn resize_image(image: DynamicImage, width: Option<u32>, height: Option<u32>) -> DynamicImage {
-    let (target_width, target_height) =
-        resize_dimensions(image.width(), image.height(), width, height);
+fn export_geometry(
+    request: &ConversionRequest,
+    transformed: (u32, u32),
+    color: ColorType,
+) -> Result<(CropRect, (u32, u32)), AppError> {
+    let rect = request
+        .crop
+        .rectangle(transformed.0, transformed.1)
+        .map_err(AppError::Validation)?;
+    let target = resize_dimensions(
+        rect.width,
+        rect.height,
+        request.resize.width,
+        request.resize.height,
+    );
+    // A very narrow crop can exceed the encoder's limit on the computed axis
+    // even if the explicitly selected resize dimension is small.
+    let longest = target.0.max(target.1);
+    match request.format {
+        ExportFormat::Webp if longest > 16_383 => {
+            return Err(AppError::Validation(
+                "WebP dimensions cannot exceed 16383 pixels.".into(),
+            ));
+        }
+        ExportFormat::Jpeg | ExportFormat::Avif if longest > u32::from(u16::MAX) => {
+            return Err(AppError::Validation(
+                "JPEG and AVIF dimensions cannot exceed 65535 pixels.".into(),
+            ));
+        }
+        _ => {}
+    }
+    if request.crop != Crop::Original {
+        // A narrow crop followed by a width or height resize can unexpectedly
+        // produce billions of pixels. Check the image crate's default budget
+        // before allocating the resampled buffer or SVG pixmap.
+        let buffer_color = if color.bytes_per_pixel() < 4 {
+            ColorType::Rgba8
+        } else {
+            color
+        };
+        image::Limits::default()
+            .reserve_buffer(target.0, target.1, buffer_color)
+            .map_err(|_| {
+                AppError::Validation("The requested output is too large to render.".into())
+            })?;
+    }
+    Ok((rect, target))
+}
 
-    if target_width == image.width() && target_height == image.height() {
+fn resize_image(image: DynamicImage, target: (u32, u32)) -> DynamicImage {
+    if target == image.dimensions() {
         image
     } else {
-        image.resize_exact(
-            target_width,
-            target_height,
-            image::imageops::FilterType::Lanczos3,
-        )
+        image.resize_exact(target.0, target.1, image::imageops::FilterType::Lanczos3)
     }
 }
 
@@ -559,13 +612,61 @@ fn svg_dimensions(tree: &usvg::Tree) -> (u32, u32) {
     (size.width(), size.height())
 }
 
+fn render_svg_export(
+    tree: &usvg::Tree,
+    request: &ConversionRequest,
+) -> Result<DynamicImage, AppError> {
+    use tiny_skia::Transform as Matrix;
+
+    let (width, height) = svg_dimensions(tree);
+    let (w, h) = (width as f32, height as f32);
+    let transformed = if request.transform.swaps_axes() {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    let (rect, (target_width, target_height)) =
+        export_geometry(request, transformed, ColorType::Rgba8)?;
+
+    // Map continuous SVG coordinates to the same pixel boundaries used by
+    // probing and crop geometry. The output pixmap clips the transformed
+    // vector directly, even when the source canvas is much larger.
+    let orientation = match request.transform {
+        Transform::Identity => Matrix::identity(),
+        Transform::Rotate90 => Matrix::from_row(0., 1., -1., 0., h, 0.),
+        Transform::Rotate180 => Matrix::from_row(-1., 0., 0., -1., w, h),
+        Transform::Rotate270 => Matrix::from_row(0., -1., 1., 0., 0., w),
+        Transform::FlipHorizontal => Matrix::from_row(-1., 0., 0., 1., w, 0.),
+        Transform::FlipVertical => Matrix::from_row(1., 0., 0., -1., 0., h),
+        Transform::Transpose => Matrix::from_row(0., 1., 1., 0., 0., 0.),
+        Transform::Transverse => Matrix::from_row(0., -1., -1., 0., h, w),
+    };
+    let transform = orientation
+        .pre_scale(w / tree.size().width(), h / tree.size().height())
+        .post_translate(-(rect.x as f32), -(rect.y as f32))
+        .post_scale(
+            target_width as f32 / rect.width as f32,
+            target_height as f32 / rect.height as f32,
+        );
+    render_svg(tree, target_width, target_height, transform)
+}
+
 fn rasterize_svg(tree: &usvg::Tree, width: u32, height: u32) -> Result<DynamicImage, AppError> {
-    let mut pixmap = tiny_skia::Pixmap::new(width, height)
-        .ok_or_else(|| AppError::Svg("The SVG dimensions are too large to render.".into()))?;
     let transform = tiny_skia::Transform::from_scale(
         width as f32 / tree.size().width(),
         height as f32 / tree.size().height(),
     );
+    render_svg(tree, width, height, transform)
+}
+
+fn render_svg(
+    tree: &usvg::Tree,
+    width: u32,
+    height: u32,
+    transform: tiny_skia::Transform,
+) -> Result<DynamicImage, AppError> {
+    let mut pixmap = tiny_skia::Pixmap::new(width, height)
+        .ok_or_else(|| AppError::Svg("The SVG dimensions are too large to render.".into()))?;
     resvg::render(tree, transform, &mut pixmap.as_mut());
 
     let image = RgbaImage::from_raw(width, height, pixmap.take_demultiplied())
@@ -598,7 +699,9 @@ fn encode_image(
         ExportFormat::Webp => {
             let rgba = image.to_rgba8();
             let encoder = webp::Encoder::from_rgba(rgba.as_raw(), rgba.width(), rgba.height());
-            let webp_data = encoder.encode(quality as f32);
+            let webp_data = encoder
+                .encode_simple(false, quality as f32)
+                .map_err(|e| AppError::Validation(format!("WebP encoding failed: {e:?}")))?;
             buffer.extend_from_slice(webp_data.as_ref());
         }
         ExportFormat::Avif => {
@@ -621,9 +724,8 @@ fn encode_image(
     Ok(buffer)
 }
 
-fn build_preview_data_url(image: &DynamicImage) -> Result<String, AppError> {
-    let thumb = image.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
-    let rgba = thumb.to_rgba8();
+fn build_preview_data_url(image: DynamicImage) -> Result<String, AppError> {
+    let rgba = image.into_rgba8();
     let mut bytes = Vec::new();
     let encoder = PngEncoder::new(&mut bytes);
     encoder.write_image(
@@ -904,6 +1006,7 @@ mod tests {
         encode_image, next_available_output_path, rasterize_svg, resize_dimensions, resize_image,
         sanitize_component,
     };
+    use crate::crop::{Anchor, Crop, Position};
     use crate::models::{
         CollisionMode, ConversionImageInput, ConversionRequest, ExportFormat, ResizeOptions,
         Transform,
@@ -921,6 +1024,16 @@ mod tests {
         width: Option<u32>,
         height: Option<u32>,
     ) -> DynamicImage {
+        cropped_png(source, transform, Crop::Original, width, height)
+    }
+
+    fn cropped_png(
+        source: &Path,
+        transform: Transform,
+        crop: Crop,
+        width: Option<u32>,
+        height: Option<u32>,
+    ) -> DynamicImage {
         let response = super::convert_images(ConversionRequest {
             images: vec![ConversionImageInput {
                 path: source.to_string_lossy().into_owned(),
@@ -928,8 +1041,13 @@ mod tests {
             format: ExportFormat::Png,
             resize: ResizeOptions { width, height },
             transform,
+            crop,
             quality: 100,
-            filename_component: transform.as_str().into(),
+            filename_component: format!(
+                "{}_{}",
+                transform.as_str(),
+                if crop == Crop::Original { "" } else { "crop_" }
+            ),
             filename_mode: "prefix".into(),
             output_dir: source
                 .parent()
@@ -971,6 +1089,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(request.transform, Transform::Identity);
+        assert_eq!(request.crop, Crop::Original);
         request.transform = Transform::Rotate90;
         let same = super::convert_images(request.clone()).unwrap();
         assert_eq!(same.summary.failure_count, 2);
@@ -1013,6 +1132,24 @@ mod tests {
             Rgba([i, 12_345 + i, 65_535 - i, i * 10_000])
         });
         pixels.save(&source).unwrap();
+        let svg = dir.path().join("vector.svg");
+        let cells = (0..6)
+            .map(|i| {
+                format!(
+                    r#"<rect x="{}" y="{}" width="1" height="1" fill="rgb({},0,0)"/>"#,
+                    i % 3,
+                    i / 3,
+                    i * 40
+                )
+            })
+            .collect::<String>();
+        fs::write(
+            &svg,
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2">{cells}</svg>"#
+            ),
+        )
+        .unwrap();
         // The source is 0 1 2 / 3 4 5. Each row below is the output in scanline order.
         for (transform, size, indices) in [
             (Identity, (3, 2), [0, 1, 2, 3, 4, 5]),
@@ -1031,6 +1168,29 @@ mod tests {
                 assert_eq!(
                     pixel,
                     pixels.get_pixel(index % 3, index / 3),
+                    "{transform:?}"
+                );
+            }
+            let crop = Crop::Edges {
+                left: 1,
+                top: 1,
+                right: 0,
+                bottom: 0,
+            };
+            let raster = cropped_png(&source, transform, crop, None, None);
+            let vector = cropped_png(&svg, transform, crop, None, None);
+            assert_eq!(raster.dimensions(), (size.0 - 1, size.1 - 1));
+            assert_eq!(vector.dimensions(), raster.dimensions());
+            for (x, y, pixel) in raster
+                .as_rgba16()
+                .expect("retain 16-bit crop")
+                .enumerate_pixels()
+            {
+                let expected = rgba.get_pixel(x + 1, y + 1);
+                assert_eq!(pixel, expected, "{transform:?}");
+                assert_eq!(
+                    vector.get_pixel(x, y).0,
+                    [expected[0] as u8 * 40, 0, 0, 255],
                     "{transform:?}"
                 );
             }
@@ -1106,6 +1266,117 @@ mod tests {
             assert_eq!(diagonal.dimensions(), (40, 80));
             assert_eq!(diagonal.get_pixel(20, 1).0, [0, 0, 0, 0]);
             assert_eq!(diagonal.get_pixel(20, 78).0, [255, 0, 0, 255]);
+            // Rotating moves the red left half to the top. Cropping a square
+            // there and resizing must yield only red for raster and SVG alike.
+            let square = Crop::Ratio {
+                width: 1,
+                height: 1,
+                position: Position::Anchor(Anchor::TopCenter),
+            };
+            let top = cropped_png(&source, Transform::Rotate90, square, Some(12), None);
+            assert_eq!(top.dimensions(), (12, 12));
+            assert!(top.pixels().all(|(_, _, px)| px.0 == [255, 0, 0, 255]));
+        }
+    }
+
+    #[test]
+    fn crop_preview_limits_both_axes_and_keeps_source_orientation() {
+        use base64::Engine;
+        let dir = tempfile::tempdir().unwrap();
+        let svg = dir.path().join("wide.svg");
+        fs::write(
+            &svg,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="100000" height="50000">
+            <rect width="50000" height="50000" fill="red"/>
+        </svg>"#,
+        )
+        .unwrap();
+        let png = dir.path().join("portrait.png");
+        image::RgbaImage::from_pixel(600, 1200, Rgba([40, 100, 160, 128]))
+            .save(&png)
+            .unwrap();
+        let decode = |path| {
+            let url = super::crop_preview(path).unwrap();
+            let bytes = super::BASE64
+                .decode(url.strip_prefix("data:image/png;base64,").unwrap())
+                .unwrap();
+            image::load_from_memory(&bytes).unwrap()
+        };
+        let wide = decode(&svg);
+        assert_eq!(wide.dimensions(), (1400, 700));
+        assert_eq!(wide.get_pixel(1, 1).0, [255, 0, 0, 255]);
+        assert_eq!(wide.get_pixel(1399, 1).0, [0, 0, 0, 0]);
+        let portrait = decode(&png);
+        assert_eq!(portrait.dimensions(), (500, 1000));
+        assert_eq!(portrait.get_pixel(250, 500).0, [40, 100, 160, 128]);
+    }
+
+    #[test]
+    fn crop_validation_distinguishes_invalid_requests_from_incompatible_images() {
+        let dir = tempfile::tempdir().unwrap();
+        let small = dir.path().join("small.png");
+        let large = dir.path().join("large.png");
+        image::RgbaImage::new(1, 1).save(&small).unwrap();
+        let pixels = image::RgbaImage::from_fn(11, 7, |x, y| Rgba([x as u8, y as u8, 0, 128]));
+        pixels.save(&large).unwrap();
+        let output = dir.path().join("output");
+        let mut request: ConversionRequest = serde_json::from_value(serde_json::json!({
+            "images":[{"path":small},{"path":large}], "format":"png", "resize":{},
+            "crop":{"mode":"size","width":0,"height":3}, "quality":100,
+            "filenameComponent":"", "filenameMode":"prefix", "outputDir":output
+        }))
+        .unwrap();
+        assert!(super::convert_images(request.clone()).is_err());
+        assert!(!output.exists());
+        let mut oversized = request.clone();
+        oversized.crop = Crop::Size {
+            width: 1,
+            height: 4000,
+            position: Position::default(),
+        };
+        oversized.resize.width = Some(1000);
+        assert!(super::export_geometry(&oversized, (4000, 4000), ColorType::Rgba8).is_err());
+        // With WebP a 1 by 4000 crop at width 5 would need 20000 rows.
+        // The small input is still encodable and the batch must continue.
+        let mut webp = request.clone();
+        webp.format = ExportFormat::Webp;
+        let tall = dir.path().join("tall.png");
+        image::RgbaImage::new(4, 4000).save(&tall).unwrap();
+        webp.images[0].path = tall.to_string_lossy().into_owned();
+        webp.crop = Crop::Ratio {
+            width: 1,
+            height: 4000,
+            position: Position::default(),
+        };
+        webp.resize.width = Some(5);
+        let response = super::convert_images(webp).unwrap();
+        assert_eq!(response.summary.success_count, 1);
+        assert_eq!(
+            response.results[0].message,
+            "WebP dimensions cannot exceed 16383 pixels."
+        );
+        assert_eq!(
+            image::image_dimensions(output.join("large.webp")).unwrap(),
+            (5, 35)
+        );
+        assert!(!output.join("tall.webp").exists());
+        request.crop = Crop::Size {
+            width: 3,
+            height: 3,
+            position: Position::Custom { x: 0.25, y: 0.75 },
+        };
+        let response = super::convert_images(request).unwrap();
+        assert_eq!(response.summary.success_count, 1);
+        assert_eq!(response.summary.failure_count, 1);
+        assert_eq!(
+            response.results[0].message,
+            "Crop width exceeds the image width."
+        );
+        assert!(!output.join("small.png").exists());
+        let result = image::open(output.join("large.png")).unwrap().into_rgba8();
+        assert_eq!(result.dimensions(), (3, 3));
+        for (x, y, pixel) in result.enumerate_pixels() {
+            assert_eq!(pixel, pixels.get_pixel(x + 2, y + 3));
         }
     }
 
@@ -1139,6 +1410,7 @@ mod tests {
                 height: None,
             },
             transform: Transform::Identity,
+            crop: Crop::Original,
             quality: 100,
             filename_component: String::new(),
             filename_mode: "prefix".into(),
@@ -1287,6 +1559,7 @@ mod tests {
                 height: None,
             },
             transform: Transform::Identity,
+            crop: Crop::Original,
             quality: 100,
             filename_component: "output_".into(),
             filename_mode: "prefix".into(),
@@ -1368,6 +1641,7 @@ mod tests {
                         height: None,
                     },
                     transform: Transform::Identity,
+                    crop: Crop::Original,
                     quality: 100,
                     filename_component: String::new(),
                     filename_mode: "prefix".into(),
@@ -1440,6 +1714,7 @@ mod tests {
                 height: None,
             },
             transform: Transform::Identity,
+            crop: Crop::Original,
             quality: 100,
             filename_component: String::new(),
             filename_mode: "prefix".into(),
@@ -1502,6 +1777,7 @@ mod tests {
                 height: None,
             },
             transform: Transform::Identity,
+            crop: Crop::Original,
             quality: 100,
             filename_component: String::new(),
             filename_mode: "prefix".into(),
@@ -1551,7 +1827,8 @@ mod tests {
         assert_eq!(decoded.color(), ColorType::Rgba16);
         assert_eq!(decoded.to_rgba16(), pixels);
 
-        let resized = resize_image(image, Some(4), None);
+        let target = resize_dimensions(image.width(), image.height(), Some(4), None);
+        let resized = resize_image(image, target);
         assert_eq!(resized.color(), ColorType::Rgba16);
         let resized_encoded =
             encode_image(&resized, &ExportFormat::Png, 100).expect("encode resized 16-bit PNG");
@@ -1618,6 +1895,7 @@ mod tests {
                 height: None,
             },
             transform: Transform::Identity,
+            crop: Crop::Original,
             quality: 100,
             filename_component: String::new(),
             filename_mode: "prefix".into(),
@@ -1686,6 +1964,7 @@ mod tests {
                 height: None,
             },
             transform: Transform::Identity,
+            crop: Crop::Original,
             quality: 90,
             filename_component: String::new(),
             filename_mode: "prefix".into(),

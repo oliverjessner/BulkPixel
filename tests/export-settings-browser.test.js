@@ -26,15 +26,19 @@ test('independent keyboard disclosures persist, summarize edits and expose colla
     const app = await appBrowser(t, { scenario: 'convert', persist: true });
     const page = app.page;
     assert.equal(await page.textContent('#settings-title'), 'Export Settings');
-    await expectSections(page, [true, false, false]);
+    await expectSections(page, [true, false, false, false]);
+    assert.equal(await summary(page, 'crop'), 'Original');
     assert.equal(await summary(page, 'transform'), 'Original');
     assert.equal(await summary(page, 'filename'), 'Original');
     await page.focus(section('transform'));
     await page.keyboard.press('Space');
-    await expectSections(page, [true, true, false]);
+    await expectSections(page, [true, true, false, false]);
+    await page.focus(section('crop'));
+    await page.keyboard.press('Enter');
+    await expectSections(page, [true, true, true, false]);
     await page.focus(section('filename'));
     await page.keyboard.press('Enter');
-    await expectSections(page, [true, true, true]);
+    await expectSections(page, [true, true, true, true]);
     await page.click('#prefix-input');
     await page.fill('#prefix-input', '_web');
     await page.click('#filename-toggle [value="postfix"] + span');
@@ -43,7 +47,7 @@ test('independent keyboard disclosures persist, summarize edits and expose colla
     await page.click('#format-toggle [value="png"] + span');
     await page.fill('#width-input', '1600');
     await page.click(section('conversion'));
-    await expectSections(page, [false, true, false]);
+    await expectSections(page, [false, true, true, false]);
     assert.equal(await summary(page, 'conversion'), 'PNG · 1600 px · Lossless');
     assert.ok(await page.isDisabled('#quality-slider'));
     await page.click(operation('rotate90'));
@@ -54,14 +58,14 @@ test('independent keyboard disclosures persist, summarize edits and expose colla
     await page.click('#width-input');
     await page.fill('#width-input', '0');
     await page.click(section('conversion'));
-    await expectSections(page, [false, false, false]);
+    await expectSections(page, [false, false, true, false]);
     assert.match(await summary(page, 'conversion'), /Width must be between 1 and 9999/);
     assert.equal(await page.textContent('#status-text'), await summary(page, 'conversion'));
     assert.ok(await page.isDisabled('#convert-button'));
     await page.click(section('filename'));
-    await expectSections(page, [false, false, true]);
+    await expectSections(page, [false, false, true, true]);
     assert.equal(await page.inputValue('#prefix-input'), '_web');
-    await expectSections(await app.restart(), [false, false, true]);
+    await expectSections(await app.restart(), [false, false, true, true]);
 });
 
 test('preview reuses loaded thumbnails, tracks rotated dimensions and preserves explicit settings on reset', async t => {
@@ -173,8 +177,9 @@ for (const language of ['en', 'de']) {
         assert.equal(await page.textContent('#settings-title'), german ? 'Exporteinstellungen' : 'Export Settings');
         assert.equal(await page.getAttribute('html', 'data-oj-theme'), german ? 'dark' : 'light');
         await page.click(section('transform'));
+        await page.click(section('crop'));
         await page.click(section('filename'));
-        await expectSections(page, [true, true, true]);
+        await expectSections(page, [true, true, true, true]);
         assert.equal(
             await page.$eval('#transform-section summary i', n => getComputedStyle(n).transitionDuration),
             '0s'

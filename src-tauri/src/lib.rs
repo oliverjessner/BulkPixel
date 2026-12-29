@@ -3,6 +3,7 @@ mod app_navigation;
 mod browser_host;
 mod browser_import;
 mod cli;
+pub(crate) mod crop;
 #[cfg(target_os = "macos")]
 mod dock_menu;
 mod external_links;
@@ -121,6 +122,14 @@ fn show_in_finder(path: String) -> Result<(), String> {
 #[tauri::command]
 async fn probe_images_command(paths: Vec<String>) -> Result<ProbeImagesResponse, String> {
     tauri::async_runtime::spawn_blocking(move || probe_images(paths))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn crop_preview(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || image_pipeline::crop_preview(path.as_ref()))
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| error.to_string())
@@ -321,6 +330,7 @@ pub fn run() {
             open_external_url,
             show_in_finder,
             probe_images_command,
+            crop_preview,
             inspect_image_metadata_command,
             bulk_convert_images,
             bulk_convert_presets,

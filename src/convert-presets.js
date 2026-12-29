@@ -1,10 +1,12 @@
 import { t } from './i18n.js';
+import { activeCrop, cropDraft } from './crop.js';
 
 function settingsSnapshot(settings) {
     return {
         format: settings.format,
         quality: Number(settings.quality),
         transform: settings.transform ?? 'identity',
+        cropDraft: settings.cropDraft ? structuredClone(settings.cropDraft) : cropDraft(settings.crop),
         autoWidth: settings.autoWidth ?? false,
         resizeMode: settings.resizeMode,
         width: String(settings.width ?? ''),
@@ -68,6 +70,7 @@ export function buildConversionCommand(state) {
         },
         quality: state.quality,
         transform: state.transform ?? 'identity',
+        crop: activeCrop(state.cropDraft),
         filenameComponent: state.filenameComponent,
         filenameMode: state.filenameMode,
         outputDir: state.outputDirectory,

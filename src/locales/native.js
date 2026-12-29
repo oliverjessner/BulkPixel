@@ -1,5 +1,24 @@
 export default {
     'Cannot overwrite an input image: {path}': 'Eingabebild kann nicht überschrieben werden: {path}',
+    'Crop ratio values must be positive integers.': 'Gib für das Seitenverhältnis ganze Zahlen ab 1 ein.',
+    'Crop dimensions must be positive integers.': 'Gib für Breite und Höhe des Ausschnitts ganze Zahlen ab 1 ein.',
+    'Crop position coordinates must be between 0 and 1.':
+        'Die Koordinaten des Ausschnitts müssen zwischen 0 und 1 liegen.',
+    'Image dimensions must be positive.': 'Bildbreite und Bildhöhe müssen größer als 0 sein.',
+    'Left and right edges must leave at least one pixel.':
+        'Zwischen linkem und rechtem Rand muss mindestens ein Pixel bleiben.',
+    'Top and bottom edges must leave at least one pixel.':
+        'Zwischen oberem und unterem Rand muss mindestens ein Pixel bleiben.',
+    'Crop width exceeds the image width.': 'Der Ausschnitt ist breiter als das Bild.',
+    'Crop height exceeds the image height.': 'Der Ausschnitt ist höher als das Bild.',
+    'The requested output is too large to render.': 'Das Bild lässt sich in dieser Größe nicht rendern.',
+    'WebP dimensions cannot exceed 16383 pixels.': 'Bei WebP sind höchstens 16383 Pixel pro Seite möglich.',
+    'JPEG and AVIF dimensions cannot exceed 65535 pixels.':
+        'Bei JPEG und AVIF sind höchstens 65535 Pixel pro Seite möglich.',
+    'WebP encoding failed: {reason}': 'WebP-Kodierung fehlgeschlagen: {reason}',
+    'SVG processing error: The SVG dimensions are too large to render.': 'Das SVG ist zu groß zum Rendern.',
+    'SVG processing error: The rendered SVG has invalid pixel data.':
+        'Das gerenderte SVG enthält ungültige Pixeldaten.',
     'The temporary image folder could not be created.': 'Der temporäre Bildordner konnte nicht erstellt werden.',
     'The temporary image folder could not be protected.': 'Der temporäre Bildordner konnte nicht geschützt werden.',
     'The temporary image folder is unavailable.': 'Der temporäre Bildordner ist nicht verfügbar.',

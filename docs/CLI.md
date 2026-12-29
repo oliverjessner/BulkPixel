@@ -90,6 +90,7 @@ Optional:
 - `--quality` default: `100`
 - `--rotate 90`, `--rotate 180` or `--rotate 270`
 - `--flip-horizontal`, `--flip-vertical`, `--reset-transform`
+- [Crop options](#crop-images) for ratio, size, edges and positioning
 - `--prefix`
 - `--postfix`
 - `--overwrite`
@@ -100,7 +101,7 @@ Use `--overwrite` to allow the CLI to replace existing output files. BulkPixel r
 
 Inputs with the same filename stem, such as `test.gif` and `test.jp2`, target the same output filename. Convert these to separate output folders or use different prefixes/postfixes in separate commands. `--overwrite` does not allow two inputs in one batch to write the same output path. The desktop app instead adds numeric suffixes automatically.
 
-Use either `--width` or `--height`. The other value is calculated automatically from the image aspect ratio.
+Use either `--width` or `--height`. The other value is calculated automatically from the aspect ratio after rotation, flipping and cropping.
 Use either `--prefix` or `--postfix`.
 
 ```sh
@@ -150,7 +151,7 @@ Use `--silent` to suppress this summary.
 
 ### Rotate and flip
 
-BulkPixel applies the source orientation first, then your operations in command-line order, then resizes the result. Each operation acts on the current orientation. The same rules apply to local files, URLs, presets and Watched Folders.
+BulkPixel applies the source orientation first, then rotation and flip operations in command-line order, then crops and finally resizes the result. Each rotation or flip acts on the current orientation. The same rules apply to local files, URLs, presets and Watched Folders.
 
 | Option              | Effect                                           |
 | ------------------- | ------------------------------------------------ |
@@ -170,6 +171,53 @@ bulkpixel convert --input ./photo.png --output-dir ./exports --format png \
 
 This rotates the image right, mirrors the rotated image left to right and scales the new width to 800 pixels. A 1200 × 800 source becomes 800 × 1200. Reversing the flip and rotation produces a different orientation.
 
+### Crop images
+
+Choose at most one crop mode. Without a preset or crop options, the full transformed image is exported. Each image in a batch uses the same settings. Crop dimensions, ratio terms and edge values are integers up to 4,294,967,295.
+
+| Option                    | Effect                                                                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `--crop-ratio 16:9`       | Keep the largest rectangle with the given aspect ratio. Use two positive integers, for example `1200:630`.                    |
+| `--crop-size 1200x630`    | Extract exactly 1200 × 630 pixels. Smaller inputs fail individually.                                                          |
+| `--crop-edges 120,0,40,0` | Remove pixels in **top, right, bottom, left** order. Use four nonnegative integers and leave at least one pixel on each axis. |
+| `--reset-crop`            | Clear the crop and keep the full transformed image.                                                                           |
+
+Cropping happens on the transformed image before any `--width` or `--height` resize, regardless of flag order. A 4000 × 3000 image rotated 90° becomes 3000 × 4000. A square crop keeps 3000 × 3000 pixels. Resizing that crop to 1200 pixels wide produces a 1200 × 1200 export.
+
+The desktop **Adjust Crop** editor sets the same values visually. To swap a ratio in the CLI, reverse its two numbers. To match linked edges, repeat the same number four times, for example `--crop-edges 12,12,12,12`.
+
+```sh
+bulkpixel convert --input image.jpg --output-dir exports \
+  --rotate 90 --crop-ratio 1:1 --width 1200 --format webp
+
+bulkpixel convert --input screenshot.png --output-dir exports \
+  --crop-edges 120,0,40,0 --format png
+```
+
+#### Position the crop
+
+Ratio and size accept either `--crop-anchor` or `--crop-position`. Omit both to center the crop. An anchor aligns the rectangle to the corresponding part of each image.
+
+|        | Left          | Center          | Right          |
+| ------ | ------------- | --------------- | -------------- |
+| Top    | `top-left`    | `top-center`    | `top-right`    |
+| Center | `center-left` | `center`        | `center-right` |
+| Bottom | `bottom-left` | `bottom-center` | `bottom-right` |
+
+Manual positions use `--crop-position X,Y`, with both coordinates between 0 and 1 inclusive. Each fraction applies to the available movement on its axis. For example, `0.25,0.75` moves the crop 25% of the way from left to right and 75% from top to bottom. On an axis where the crop fills the image, the offset is zero.
+
+Ratio dimensions and offsets round to the nearest pixel, with halves rounded up. Each dimension is at least one pixel. With an odd number of pixels to remove, a centered crop removes the extra pixel from the left or top.
+
+```sh
+bulkpixel convert --input image.jpg --output-dir exports \
+  --crop-ratio 16:9 --crop-anchor top-center --width 1600 --format webp
+
+bulkpixel convert --input a.png b.png --output-dir exports \
+  --crop-size 1200x630 --crop-position 0.25,0.75 --format png
+```
+
+Invalid options stop the command before processing starts. For mixed resolutions, the CLI checks geometry when processing each image. A size or edge crop that cannot fit fails for that image. Other images continue. The report lists the failure count and filenames with reasons, and the command exits with status 1 if any image failed. Only successful exports count toward conversion statistics.
+
 ## List Presets
 
 ```sh
@@ -187,16 +235,17 @@ Width: 1200
 Height: Auto
 Quality: 100%
 Transform: Original
+Crop: Original
 Postfix: _1200
 Output Folder: /Users/oli/exports
 ```
 
 `Prefix` or `Postfix` is only shown when a value is set.
-The `Transform` line shows `Original` or the equivalent CLI flags for the saved orientation. Existing presets start with `Original`. PNG quality is shown as `Lossless`.
+The `Transform` and `Crop` lines show `Original` or the equivalent CLI flags. Existing presets without crop settings start with `Original`. PNG quality is shown as `Lossless`.
 
 ## Convert With a Preset
 
-Pass local files with `--input`, URLs with `--url`, or both. With one preset, omitting transform options uses the saved orientation. Any transform options replace it for this run only, starting from the original orientation. Use `--reset-transform` alone to skip a saved transform. Other conversion settings come from the preset.
+Pass local files with `--input`, URLs with `--url`, or both. With one preset, omitting transform or crop options keeps the corresponding saved settings. Transform options replace the saved transform for this run only, starting from the original orientation. A crop mode replaces the entire saved crop for this run, including its position. Include the ratio or size when overriding a position. Use `--reset-transform` or `--reset-crop` to skip either step independently. Other conversion settings come from the preset.
 
 ```sh
 bulkpixel convert \
@@ -205,6 +254,9 @@ bulkpixel convert \
 
 # Override only the transform for this run
 bulkpixel convert --preset "Blog Header" --input ./photo.png --rotate 270
+
+# Override only the crop for this run
+bulkpixel convert --preset "Blog Header" --input ./other.png --crop-ratio 16:9
 ```
 
 Feedback:
@@ -223,17 +275,19 @@ Output Folder: ./exports
 
 ## Multiple Presets
 
+List names after one `--preset` flag or repeat the flag to add more presets.
+
 ```sh
 bulkpixel convert \
   --preset "Blog Header" "Open Graph" \
   --input ./image-1.png ./image-2.png
 ```
 
-The desktop **Convert** view and the CLI apply each selected preset to the same original inputs. Each preset uses its saved transform, format, resize settings, quality, filename marker and output directory. The CLI rejects transform overrides when multiple presets are selected. Both check the full set before conversion. Each marker must be non-empty and unique for its position after filename sanitization. Different presets that produce the same destination path also stop the batch before any output is written.
+The desktop **Convert** view and the CLI apply each selected preset to the same original inputs. Each preset uses its saved transform, crop, format, resize settings, quality, filename marker and output directory. The CLI rejects transform and crop overrides when multiple presets are selected. Both check the full set before conversion. Each marker must be non-empty and unique for its position after filename sanitization. Different presets that produce the same destination path also stop the batch before any output is written.
 
 The desktop app adds numeric suffixes for existing files and repeated input stems within a preset. CLI preset runs refuse to overwrite existing files. Each successful output contributes to its own format counter and the byte totals. A failed output has its own error and does not increase those totals.
 
-The desktop picker can hold temporary edits for a single preset while you switch selections. For one-off changes beyond rotation and flipping in the CLI, supply conversion flags directly without `--preset`. Neither workflow modifies the stored preset.
+The desktop picker can hold temporary edits for a single preset while you switch selections. For one-off changes beyond rotation, flipping and cropping in the CLI, supply conversion flags directly without `--preset`. Neither workflow modifies the stored preset.
 
 Feedback:
 
@@ -275,6 +329,7 @@ Optional:
 - `--postfix`
 - `--quality` default: `100`
 - [Rotation and flip options](#rotate-and-flip) default to the original orientation
+- [Crop options](#crop-images) default to the full transformed image
 
 ```sh
 bulkpixel presets create \
@@ -295,20 +350,22 @@ bulkpixel presets update \
   --quality 90
 ```
 
-Omitted settings stay unchanged. Transform options replace the entire saved orientation, starting from the original. To clear a saved transform, use `--reset-transform`.
+Omitted settings stay unchanged. Transform options replace the entire saved orientation, starting from the original. A crop mode replaces the entire saved crop. Clearing one leaves the other unchanged.
 
 ```sh
 bulkpixel presets update --name "Blog Header" --rotate 90 --flip-vertical
 bulkpixel presets update --name "Blog Header" --reset-transform
+bulkpixel presets update --name "Blog Header" --crop-ratio 16:9 --crop-anchor top-center
+bulkpixel presets update --name "Blog Header" --reset-crop
 ```
 
 ## Duplicate a Preset
 
-Use `--new-name` to save a copy. The copy inherits the source transform and all other settings unless you override them with the same options as `presets update`. Give the copy a distinct prefix or postfix to use both presets together.
+Use `--new-name` to save a copy. The copy inherits the source transform, crop and all other settings unless you override them with the same options as `presets update`. Give the copy a distinct prefix or postfix to use both presets together.
 
 ```sh
 bulkpixel presets duplicate --name "Blog Header" --new-name "Portrait" \
-  --postfix "_portrait" --rotate 90
+  --postfix "_portrait" --rotate 90 --crop-ratio 4:5
 ```
 
 ## Delete a Preset
@@ -322,7 +379,7 @@ bulkpixel presets delete \
 
 Watched Folder rules use the same SQLite database as the desktop app. Every rule has a required name. The desktop app performs the actual watching while it is running, and rules created or changed through the CLI are loaded the next time the desktop app starts.
 
-Each selected preset applies its own saved transform to the incoming file before resizing. Change the transform with `presets update`.
+Each selected preset applies its own saved transform and crop to the incoming file before resizing. Change either setting with `presets update`.
 
 Supported watched formats are `jpeg` (or its `jpg` alias), `png`, `webp`, `avif`, `svg`, `heic` (or its `heif` alias), `tiff` (or its `tif` alias), `gif`, `jxl`, `jp2`, and `ico`. Both `.jpg` and `.jpeg` files match JPEG; both `.heic` and `.heif` files match HEIC; both `.tif` and `.tiff` files match TIFF. Files in subfolders are not watched. Multiple selected presets must have unique non-empty prefixes or postfixes.
 

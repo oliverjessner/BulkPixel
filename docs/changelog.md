@@ -1,9 +1,12 @@
 # Unreleased
 
-- Expand Conversion, Transform and Filename independently. Export Settings remembers open sections and keeps the preset picker and output folder visible.
+- Expand Conversion, Transform, Crop and Filename independently. Export Settings remembers open sections and keeps the preset picker and output folder visible.
 - Rotate and flip images before resizing. Preview the result in the queue, compare dimensions in Image Info and save transformations in presets for manual batches and Watched Folders. Existing presets keep their original orientation.
 - Use `--rotate`, `--flip-horizontal`, `--flip-vertical` and `--reset-transform` in the CLI, including one-time overrides for a single preset. Copy a preset with `presets duplicate`.
 - Protect batch inputs when overwriting existing output files.
+- Crop batches by aspect ratio, exact pixel size or edge margins after rotating and before resizing. Choose an anchor or adjust the frame visually. Preview the crop in the queue and check dimensions in Image Info.
+- Save independent crops in presets and use them in Watched Folders. Existing presets keep the full image. Mixed batches flag incompatible images and let you export the rest.
+- Set crops in the CLI with `--crop-ratio`, `--crop-size`, `--crop-edges`, `--crop-anchor` and `--crop-position`. Use `--reset-crop` to clear a preset’s crop or skip it for a single run.
 
 # 4.0.0
 

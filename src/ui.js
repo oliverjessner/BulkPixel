@@ -13,6 +13,7 @@ import {
 } from './formatters.js';
 import { createMultiselect, initDropdowns } from './vendor/oli-designsystem/index.js';
 import { renderExportSections } from './export-settings.js';
+import { activeCrop, originalCrop, cropError, cropRect, cropSummary, exportDimensions } from './crop.js';
 import { orientThumbnail, transformedDimensions, transformLabel } from './transform.js';
 
 const presetDropdownCleanups = new WeakMap();
@@ -109,6 +110,12 @@ export function buildGlobalWatcherStatus(state) {
 function renderControls(state, elements) {
     renderExportSections(state, elements);
     const hasImages = state.images.length > 0;
+    elements.renderCrop({
+        busy: state.isProcessing,
+        hasImages,
+        summary: elements.cropSummary,
+        message: state.selectedPresetIds.length > 1 ? '' : state.cropCheck.warning || state.cropCheck.error,
+    });
     elements.dropzone.hidden = hasImages;
     elements.imagesView.hidden = !hasImages;
     elements.loadedDropOverlay.hidden = !hasImages || !state.dragActive;
@@ -310,6 +317,7 @@ function renderPresetForm(state, elements) {
     const form = state.presetForm;
     const isSaving = state.isPresetSaving;
     elements.renderPresetTransform(form.transform, isSaving);
+    elements.renderPresetCrop({ busy: isSaving, hasImages: state.images.length > 0 });
 
     elements.presetFormTitle.textContent = form.id ? t('Edit Preset') : t('Create Preset');
     elements.presetNameInput.value = form.name;
@@ -351,7 +359,7 @@ function renderPresetForm(state, elements) {
     elements.presetOutputPath.title = form.outputDirectory;
     elements.presetChooseFolderButton.disabled = isSaving;
     elements.presetResetButton.disabled = isSaving;
-    elements.presetSaveButton.disabled = isSaving;
+    elements.presetSaveButton.disabled = isSaving || Boolean(cropError(activeCrop(form.cropDraft)));
     elements.presetSaveButton.textContent = isSaving
         ? t('Saving Preset...')
         : form.id
@@ -488,6 +496,16 @@ export function buildConversionActionBar(state) {
     if (state.summary) {
         return buildConversionResultActionBar(state, base);
     }
+
+    if (state.cropCheck?.warning)
+        return {
+            ...base,
+            tone: 'warning',
+            primary: state.cropCheck.warning,
+            symbol: '!',
+            secondary: t('Compatible images will still be exported.'),
+            showClear: hasImages,
+        };
 
     if (hasImages && multi) {
         return {
@@ -639,14 +657,48 @@ function buildSizeComparison(summary) {
     return `${formatBytes(originalSize)} → ${formatBytes(convertedSize)}`;
 }
 
-// Multiple exports have no shared orientation. Their cards describe each
-// transform independently, and the queue shows the unmodified source.
-function previewTransform(state) {
-    return state.selectedPresetIds.length > 1 ? 'identity' : state.transform;
+// Multiple exports have no shared crop or orientation. Their cards describe
+// each preset independently, and the queue shows the unmodified source.
+function previewSettings(state) {
+    return state.selectedPresetIds.length > 1
+        ? { transform: 'identity', crop: originalCrop }
+        : { transform: state.transform, crop: activeCrop(state.cropDraft) };
 }
 
+function thumbnailFrame(image) {
+    const clip = document.createElement('div');
+    clip.className = 'preview-clip';
+    const img = document.createElement('img');
+    img.src = image.previewDataUrl;
+    clip.append(img);
+    return clip;
+}
+
+// Position the center of the original thumbnail in the cropped viewport.
+// The CSS orientation matrix rotates around this same center.
+function renderThumbnail(clip, image, transform, crop) {
+    const img = clip.firstElementChild;
+    orientThumbnail(img, transform);
+    img.alt = t('{name} preview', { name: image.name });
+    const source = transformedDimensions(image, transform);
+    const rect = cropRect(source, crop);
+    const cropped = !rect.error && (rect.width !== source.width || rect.height !== source.height);
+    clip.classList.toggle('cropped', cropped);
+    if (cropped) {
+        const { style } = clip;
+        style.setProperty('--crop-aspect', rect.width / rect.height);
+        style.setProperty('--image-x', (100 * (source.width / 2 - rect.x)) / rect.width + '%');
+        style.setProperty('--image-y', (100 * (source.height / 2 - rect.y)) / rect.height + '%');
+        style.setProperty('--image-width', (100 * image.width) / rect.width + '%');
+        style.setProperty('--image-height', (100 * image.height) / rect.height + '%');
+    }
+    return rect.error ? source : rect;
+}
+
+const previewSnapshots = new WeakMap();
 function renderPreview(state, { previewList }) {
-    const transform = previewTransform(state);
+    const { transform, crop } = previewSettings(state);
+    const key = JSON.stringify(crop);
     const language = getLanguage();
     const cards = new Map(Array.from(previewList.children, card => [card.dataset.imageId, card]));
     for (const image of state.images) {
@@ -664,16 +716,17 @@ function renderPreview(state, { previewList }) {
             delete card.dataset.ojState;
             card.removeAttribute('aria-current');
         }
-        if (card.dataset.transform !== transform || card.lang !== language) {
-            const thumbnail = card.querySelector('img');
-            orientThumbnail(thumbnail, transform);
-            thumbnail.alt = t('{name} preview', { name: image.name });
-            const { width, height } = transformedDimensions(image, transform);
+        const snapshot = previewSnapshots.get(card);
+        const issue = image.results.length ? '' : (state.cropCheck.issues.get(image.id) ?? '');
+        const changedLanguage = card.lang !== language;
+        if (card.dataset.transform !== transform || snapshot?.key !== key || changedLanguage) {
+            const { width, height } = renderThumbnail(card.querySelector('.preview-clip'), image, transform, crop);
             card.querySelector('.preview-subtitle').textContent =
                 `${image.fileType} · ${formatDimensions(width, height)} · ${formatBytes(image.fileSize)}`;
             card.dataset.transform = transform;
+            card.dataset.crop = crop.mode;
         }
-        if (card.lang !== language) {
+        if (changedLanguage) {
             card.lang = language;
             card.querySelector('.remove-image-button').setAttribute(
                 'aria-label',
@@ -684,9 +737,17 @@ function renderPreview(state, { previewList }) {
                 t('Show image information for {name}', { name: image.name })
             );
         }
-        const body = card.querySelector('.preview-body');
-        body.querySelectorAll('.preview-result').forEach(result => result.remove());
-        for (const result of image.results) body.append(buildPreviewResult(image, result));
+        if (issue !== snapshot?.issue) {
+            const warning = card.querySelector('.crop-warning');
+            warning.hidden = !issue;
+            warning.textContent = issue;
+        }
+        if (changedLanguage || snapshot?.results !== image.results) {
+            const body = card.querySelector('.preview-body');
+            body.querySelectorAll('.preview-result').forEach(result => result.remove());
+            for (const result of image.results) body.append(buildPreviewResult(image, result));
+        }
+        previewSnapshots.set(card, { key, issue, results: image.results });
     }
     for (const card of cards.values()) card.remove();
 }
@@ -721,6 +782,12 @@ function buildPresetDetails(preset, preview = false) {
         transform.className = 'oj-small oj-muted';
         transform.textContent = `${t('Transform')} · ${transformLabel(preset.transform)}`;
         details.append(transform);
+    }
+    if (preview || (preset.crop && preset.crop.mode !== 'original')) {
+        const crop = document.createElement('p');
+        crop.className = 'oj-small oj-muted';
+        crop.textContent = t('Crop') + ' · ' + cropSummary(preset.crop);
+        details.append(crop);
     }
     details.append(filename, output);
     body.append(name, summary, details);
@@ -815,6 +882,8 @@ function buildMagicPresetOption(preset, selected, disabled) {
     details.textContent = `${preset.format.toUpperCase()} · ${buildPresetResolutionText(preset)}`;
     if (preset.transform && preset.transform !== 'identity')
         details.textContent += ` · ${transformLabel(preset.transform)}`;
+    if (preset.crop && preset.crop.mode !== 'original')
+        details.textContent += ' · ' + t('Crop') + ' · ' + cropSummary(preset.crop);
     copy.append(name, details);
     label.append(input, copy);
     return label;
@@ -914,9 +983,6 @@ function buildPreviewCard(image) {
     const thumbWrap = document.createElement('div');
     thumbWrap.className = 'thumb-wrap';
 
-    const previewImage = document.createElement('img');
-    previewImage.src = image.previewDataUrl;
-
     const removeButton = document.createElement('button');
     removeButton.className = 'oj-icon-button thumb-remove-button remove-image-button';
     removeButton.type = 'button';
@@ -924,7 +990,7 @@ function buildPreviewCard(image) {
 
     removeButton.append(buildIcon('xmark'));
 
-    thumbWrap.append(previewImage, removeButton);
+    thumbWrap.append(thumbnailFrame(image), removeButton);
 
     const body = document.createElement('div');
     body.className = 'oj-card-body preview-body';
@@ -951,11 +1017,9 @@ function buildPreviewCard(image) {
     infoButton.append(buildIcon('circle-info'));
 
     titleRow.append(titleContent, infoButton);
-    body.append(titleRow);
-
-    for (const result of image.results) {
-        body.append(buildPreviewResult(image, result));
-    }
+    const warning = document.createElement('p');
+    warning.className = 'oj-caption crop-warning';
+    body.append(titleRow, warning);
 
     card.append(thumbWrap, body);
     return card;
@@ -977,14 +1041,13 @@ function renderImageInspector(state, elements) {
         return;
     }
 
-    const content =
-        inspector.view === 'all'
-            ? buildAllMetadataView(inspector)
-            : buildInspectorSummary(image, inspector, state.images, previewTransform(state));
+    const content = inspector.view === 'all' ? buildAllMetadataView(inspector) : buildInspectorSummary(image, state);
     elements.imageInspectorBody.replaceChildren(content);
 }
 
-function buildInspectorSummary(image, inspector, images, transform) {
+function buildInspectorSummary(image, state) {
+    const { inspector, images } = state;
+    const { transform, crop } = previewSettings(state);
     const container = document.createElement('div');
     container.className = 'image-inspector-summary';
 
@@ -992,12 +1055,12 @@ function buildInspectorSummary(image, inspector, images, transform) {
     hero.className = 'image-inspector-hero';
     const frame = document.createElement('div');
     frame.className = 'inspector-thumbnail';
-    const thumbnail = document.createElement('img');
-    thumbnail.src = image.previewDataUrl;
-    thumbnail.alt = t('{name} preview', { name: image.name });
-    orientThumbnail(thumbnail, transform);
-    frame.append(thumbnail);
+    const clip = thumbnailFrame(image);
+    frame.append(clip);
+    const cropped = renderThumbnail(clip, image, transform, crop);
     const dimensions = transformedDimensions(image, transform);
+    const output = exportDimensions(cropped, state);
+    const error = cropError(crop) || state.cropCheck.issues.get(image.id);
     const filename = document.createElement('h3');
     filename.className = 'oj-heading-4';
     filename.title = image.name;
@@ -1005,8 +1068,8 @@ function buildInspectorSummary(image, inspector, images, transform) {
     const summary = document.createElement('p');
     summary.className = 'oj-caption oj-muted';
     summary.textContent = [
-        formatDimensions(dimensions.width, dimensions.height),
-        formatMegapixels(image.width, image.height),
+        formatDimensions(cropped.width, cropped.height),
+        formatMegapixels(cropped.width, cropped.height),
         formatBytes(image.fileSize),
     ].join(' · ');
     hero.append(frame, filename, summary);
@@ -1025,6 +1088,14 @@ function buildInspectorSummary(image, inspector, images, transform) {
             formatDimensions(dimensions.width, dimensions.height),
         ],
         transform !== 'identity' && [t('Transform'), transformLabel(transform)],
+        crop.mode !== 'original' && [t('Cropped dimensions'), error || formatDimensions(cropped.width, cropped.height)],
+        state.selectedPresetIds.length < 2 &&
+            !error &&
+            !state.validationMessage &&
+            (output.width !== cropped.width || output.height !== cropped.height) && [
+                t('Final export dimensions'),
+                formatDimensions(output.width, output.height),
+            ],
         [t('Megapixels'), formatMegapixels(image.width, image.height)],
         [t('Aspect ratio'), formatAspectRatio(image.width, image.height)],
         [t('File size'), formatBytes(image.fileSize)],
