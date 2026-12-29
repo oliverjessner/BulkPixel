@@ -67,7 +67,16 @@ test('shared theme follows the system, styles all views and restores a saved cho
         await page.click('#statistics-trigger');
         await page.waitForSelector('#statistics-content:not([hidden])');
         await page.screenshot({path:`${qaDirectory}/theme-${scheme}-statistics.png`});
+        // The native close event is queued. Wait for the design system to
+        // restore focus before sending Enter to the next navigation link.
+        await page.evaluate(() => {
+            window.statisticsClosed = new Promise(resolve => {
+                document.querySelector('#statistics-dialog').addEventListener('oj:close', () => resolve(), { once: true });
+            });
+        });
         await page.keyboard.press('Escape');
+        await page.evaluate(() => window.statisticsClosed);
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'statistics-trigger');
         await openSettings(page);
         await page.screenshot({path:`${qaDirectory}/theme-${scheme}-settings.png`});
     }
