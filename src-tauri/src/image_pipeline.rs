@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    io::BufReader,
+    io::{BufReader, Write},
     path::{Path, PathBuf},
     sync::OnceLock,
     time::Instant,
@@ -10,6 +10,7 @@ use std::{
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use image::{
     codecs::{jpeg::JpegEncoder, png::PngEncoder},
+    metadata::Orientation,
     ColorType, DynamicImage, GenericImageView, ImageBuffer, ImageEncoder, Rgb, RgbImage, RgbaImage,
 };
 use jxl_oxide::integration::JxlDecoder;
@@ -19,7 +20,7 @@ use thiserror::Error;
 use crate::models::{
     sanitize_component, validate_multiple_preset_markers, CollisionMode, ConversionImageInput,
     ConversionItemResult, ConversionPreset, ConversionRequest, ConversionResponse,
-    ConversionSummary, ExportFormat, LoadedImage, ProbeImagesResponse, RejectedImage,
+    ConversionSummary, ExportFormat, LoadedImage, ProbeImagesResponse, RejectedImage, Transform,
 };
 
 pub(crate) const SUPPORTED_EXTENSIONS: &[&str] = &[
@@ -160,6 +161,17 @@ fn convert_validated(
     progress: &mut impl FnMut(),
 ) -> ConversionResponse {
     let mut reserved_names = HashSet::new();
+    // Protect the whole batch, including sources that have not yet been decoded.
+    let protected = matches!(request.collision_mode, CollisionMode::Overwrite).then(|| {
+        request
+            .images
+            .iter()
+            .filter_map(|input| {
+                let path = Path::new(&input.path);
+                file_id(path, fs::metadata(path).ok()?).ok()
+            })
+            .collect()
+    });
     let mut results = Vec::with_capacity(request.images.len());
     for input in &request.images {
         let input_path = Path::new(&input.path);
@@ -170,6 +182,7 @@ fn convert_validated(
                 Path::new(&request.output_dir),
                 request,
                 &mut reserved_names,
+                protected.as_ref(),
             )
             .map_err(|error| error.to_string()),
         };
@@ -309,6 +322,7 @@ fn convert_single_image(
     output_dir: &Path,
     request: &ConversionRequest,
     reserved_names: &mut HashSet<PathBuf>,
+    protected: Option<&HashSet<FileId>>,
 ) -> Result<ConversionItemResult, AppError> {
     validate_input_extension(input_path)?;
 
@@ -319,20 +333,24 @@ fn convert_single_image(
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_else(|| input_path.to_string_lossy().to_string());
 
-    let resized = if is_svg(input_path) {
+    let mut image = if is_svg(input_path) {
         let tree = load_svg_tree(input_path)?;
         let (source_width, source_height) = svg_dimensions(&tree);
-        let (target_width, target_height) = resize_dimensions(
-            source_width,
-            source_height,
-            request.resize.width,
-            request.resize.height,
-        );
+        // Map the requested output axis back to SVG space so even very large
+        // vectors rasterize just once at the exact export resolution.
+        let (width, height) = if request.transform.swaps_axes() {
+            (request.resize.height, request.resize.width)
+        } else {
+            (request.resize.width, request.resize.height)
+        };
+        let (target_width, target_height) =
+            resize_dimensions(source_width, source_height, width, height);
         rasterize_svg(&tree, target_width, target_height)?
     } else {
-        let image = load_raster_image(input_path)?;
-        resize_image(&image, request.resize.width, request.resize.height)
+        load_raster_image(input_path)?
     };
+    apply_transform(&mut image, request.transform);
+    let resized = resize_image(image, request.resize.width, request.resize.height);
     let (converted_width, converted_height) = resized.dimensions();
 
     let bytes = encode_image(&resized, &request.format, request.quality)?;
@@ -346,7 +364,7 @@ fn convert_single_image(
         reserved_names,
     )?;
 
-    fs::write(&output_path, &bytes)?;
+    write_output(&output_path, &bytes, protected)?;
 
     let converted_size = bytes.len() as u64;
     let delta_bytes = original_size as i64 - converted_size as i64;
@@ -376,12 +394,68 @@ fn convert_single_image(
     })
 }
 
-fn resize_image(image: &DynamicImage, width: Option<u32>, height: Option<u32>) -> DynamicImage {
+#[cfg(unix)]
+type FileId = (u64, u64);
+#[cfg(not(unix))]
+type FileId = PathBuf;
+
+fn file_id(_path: &Path, _metadata: fs::Metadata) -> std::io::Result<FileId> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Ok((_metadata.dev(), _metadata.ino()))
+    }
+    #[cfg(not(unix))]
+    _path.canonicalize()
+}
+
+fn write_output(
+    path: &Path,
+    bytes: &[u8],
+    protected: Option<&HashSet<FileId>>,
+) -> Result<(), AppError> {
+    let mut output = if let Some(inputs) = protected {
+        // Check the open file before truncating so symlinks, hard links and
+        // differently cased aliases cannot redirect an overwrite to an input.
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)?;
+        if inputs.contains(&file_id(path, file.metadata()?)?) {
+            return Err(AppError::Validation(format!(
+                "Cannot overwrite an input image: {}",
+                path.display()
+            )));
+        }
+        file.set_len(0)?;
+        file
+    } else {
+        fs::File::create_new(path)?
+    };
+    output.write_all(bytes)?;
+    Ok(())
+}
+
+fn apply_transform(image: &mut DynamicImage, transform: Transform) {
+    image.apply_orientation(match transform {
+        Transform::Identity => return,
+        Transform::Rotate90 => Orientation::Rotate90,
+        Transform::Rotate180 => Orientation::Rotate180,
+        Transform::Rotate270 => Orientation::Rotate270,
+        Transform::FlipHorizontal => Orientation::FlipHorizontal,
+        Transform::FlipVertical => Orientation::FlipVertical,
+        Transform::Transpose => Orientation::Rotate90FlipH,
+        Transform::Transverse => Orientation::Rotate270FlipH,
+    });
+}
+
+fn resize_image(image: DynamicImage, width: Option<u32>, height: Option<u32>) -> DynamicImage {
     let (target_width, target_height) =
         resize_dimensions(image.width(), image.height(), width, height);
 
     if target_width == image.width() && target_height == image.height() {
-        image.clone()
+        image
     } else {
         image.resize_exact(
             target_width,
@@ -832,6 +906,7 @@ mod tests {
     };
     use crate::models::{
         CollisionMode, ConversionImageInput, ConversionRequest, ExportFormat, ResizeOptions,
+        Transform,
     };
     use image::{ColorType, DynamicImage, GenericImageView, ImageBuffer, Rgba};
     use resvg::usvg;
@@ -839,6 +914,200 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     use std::process::Command;
+
+    fn transformed_png(
+        source: &Path,
+        transform: Transform,
+        width: Option<u32>,
+        height: Option<u32>,
+    ) -> DynamicImage {
+        let response = super::convert_images(ConversionRequest {
+            images: vec![ConversionImageInput {
+                path: source.to_string_lossy().into_owned(),
+            }],
+            format: ExportFormat::Png,
+            resize: ResizeOptions { width, height },
+            transform,
+            quality: 100,
+            filename_component: transform.as_str().into(),
+            filename_mode: "prefix".into(),
+            output_dir: source
+                .parent()
+                .unwrap()
+                .join("output")
+                .to_string_lossy()
+                .into_owned(),
+            collision_mode: CollisionMode::Error,
+        })
+        .expect("valid transform request");
+        let result = &response.results[0];
+        assert!(result.success, "{result:?}");
+        let output = image::open(result.output_path.as_ref().unwrap()).expect("read output");
+        assert_eq!(
+            (result.converted_width, result.converted_height),
+            (Some(output.width()), Some(output.height()))
+        );
+        output
+    }
+
+    #[test]
+    fn overwrite_protects_every_original_and_allows_distinct_output_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("photo.png");
+        let second = dir.path().join("new_photo.png");
+        let output = dir.path().join("new_new_photo.png");
+        image::RgbaImage::from_pixel(3, 2, Rgba([10, 20, 30, 255]))
+            .save(&first)
+            .unwrap();
+        image::RgbaImage::from_pixel(4, 3, Rgba([40, 50, 60, 255]))
+            .save(&second)
+            .unwrap();
+        fs::write(&output, vec![1; 1024]).unwrap();
+        let originals = [fs::read(&first).unwrap(), fs::read(&second).unwrap()];
+        let mut request: ConversionRequest = serde_json::from_value(serde_json::json!({
+            "images": [{"path": first}, {"path": second}],
+            "format": "png", "resize": {}, "quality": 100, "filenameComponent": "",
+            "filenameMode": "prefix", "outputDir": dir.path(), "collisionMode": "overwrite"
+        }))
+        .unwrap();
+        assert_eq!(request.transform, Transform::Identity);
+        request.transform = Transform::Rotate90;
+        let same = super::convert_images(request.clone()).unwrap();
+        assert_eq!(same.summary.failure_count, 2);
+        assert!(same
+            .results
+            .iter()
+            .all(|result| result.message.contains("Cannot overwrite an input image")));
+
+        request.filename_component = "new_".into();
+        let mixed = super::convert_images(request.clone()).unwrap();
+        assert_eq!(mixed.summary.failure_count, 1);
+        assert!(mixed.results[0]
+            .message
+            .contains("Cannot overwrite an input image"));
+        assert!(mixed.results[1].success);
+        assert_eq!(image::open(&output).unwrap().dimensions(), (3, 4));
+        assert!(output.metadata().unwrap().len() < 1024);
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&second, dir.path().join("alias_photo.png")).unwrap();
+            fs::hard_link(&first, dir.path().join("alias_new_photo.png")).unwrap();
+            request.filename_component = "alias_".into();
+            let aliases = super::convert_images(request).unwrap();
+            assert_eq!(aliases.summary.failure_count, 2);
+        }
+        assert_eq!(
+            [fs::read(first).unwrap(), fs::read(second).unwrap()],
+            originals
+        );
+    }
+
+    #[test]
+    fn exports_every_orientation_with_exact_16_bit_color_and_alpha() {
+        use Transform::*;
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.png");
+        let pixels = ImageBuffer::from_fn(3, 2, |x, y| {
+            let i = (3 * y + x) as u16;
+            Rgba([i, 12_345 + i, 65_535 - i, i * 10_000])
+        });
+        pixels.save(&source).unwrap();
+        // The source is 0 1 2 / 3 4 5. Each row below is the output in scanline order.
+        for (transform, size, indices) in [
+            (Identity, (3, 2), [0, 1, 2, 3, 4, 5]),
+            (Rotate90, (2, 3), [3, 0, 4, 1, 5, 2]),
+            (Rotate180, (3, 2), [5, 4, 3, 2, 1, 0]),
+            (Rotate270, (2, 3), [2, 5, 1, 4, 0, 3]),
+            (FlipHorizontal, (3, 2), [2, 1, 0, 5, 4, 3]),
+            (FlipVertical, (3, 2), [3, 4, 5, 0, 1, 2]),
+            (Transpose, (2, 3), [0, 3, 1, 4, 2, 5]),
+            (Transverse, (2, 3), [5, 2, 4, 1, 3, 0]),
+        ] {
+            let output = transformed_png(&source, transform, None, None);
+            assert_eq!(output.dimensions(), size, "{transform:?}");
+            let rgba = output.as_rgba16().expect("retain 16-bit channels");
+            for (pixel, index) in rgba.pixels().zip(indices) {
+                assert_eq!(
+                    pixel,
+                    pixels.get_pixel(index % 3, index / 3),
+                    "{transform:?}"
+                );
+            }
+        }
+        assert_eq!(image::open(source).unwrap().into_rgba16(), pixels);
+    }
+
+    #[test]
+    fn normalizing_operations_matches_applying_them_in_order() {
+        use Transform::*;
+        let source = DynamicImage::ImageLuma8(
+            image::GrayImage::from_raw(3, 2, vec![1, 2, 3, 4, 5, 6]).unwrap(),
+        );
+        let transforms = [
+            Identity,
+            Rotate90,
+            Rotate180,
+            Rotate270,
+            FlipHorizontal,
+            FlipVertical,
+            Transpose,
+            Transverse,
+        ];
+        for first in transforms {
+            assert_eq!(Transform::from_value(first.as_str()), Some(first));
+            assert_eq!(serde_json::to_value(first).unwrap(), first.as_str());
+            for second in transforms {
+                let mut sequential = source.clone();
+                super::apply_transform(&mut sequential, first);
+                super::apply_transform(&mut sequential, second);
+                let mut normalized = source.clone();
+                super::apply_transform(&mut normalized, first.then(second));
+                assert_eq!(normalized, sequential, "{first:?} then {second:?}");
+            }
+        }
+        assert_eq!(
+            Rotate90.then(Rotate90).then(Rotate90).then(Rotate90),
+            Identity
+        );
+        assert_eq!(Rotate270.then(Rotate90), Identity);
+        assert_eq!(FlipHorizontal.then(FlipHorizontal), Identity);
+        assert_eq!(Rotate90.then(FlipHorizontal), Transpose);
+        assert_eq!(FlipHorizontal.then(Rotate90), Transverse);
+    }
+
+    #[test]
+    fn resizes_after_transform_for_raster_and_vector_sources() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("raster.png");
+        let svg = dir.path().join("vector.svg");
+        image::RgbaImage::from_fn(40, 20, |x, _| {
+            if x < 20 {
+                Rgba([255, 0, 0, 255])
+            } else {
+                Rgba([0, 0, 0, 0])
+            }
+        })
+        .save(&png)
+        .unwrap();
+        fs::write(
+            &svg,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="40000" height="20000">
+            <rect width="20000" height="20000" fill="red"/>
+        </svg>"#,
+        )
+        .unwrap();
+        for source in [png, svg] {
+            let right = transformed_png(&source, Transform::Rotate90, Some(12), None);
+            assert_eq!(right.dimensions(), (12, 24));
+            assert_eq!(right.get_pixel(6, 2).0, [255, 0, 0, 255]);
+            assert_eq!(right.get_pixel(6, 21).0, [0, 0, 0, 0]);
+            let diagonal = transformed_png(&source, Transform::Transverse, None, Some(80));
+            assert_eq!(diagonal.dimensions(), (40, 80));
+            assert_eq!(diagonal.get_pixel(20, 1).0, [0, 0, 0, 0]);
+            assert_eq!(diagonal.get_pixel(20, 78).0, [255, 0, 0, 255]);
+        }
+    }
 
     fn assert_provided_fixture_converts(name: &str, label: &str, dimensions: (u32, u32)) {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -869,6 +1138,7 @@ mod tests {
                 width: Some(128),
                 height: None,
             },
+            transform: Transform::Identity,
             quality: 100,
             filename_component: String::new(),
             filename_mode: "prefix".into(),
@@ -1016,6 +1286,7 @@ mod tests {
                 width: Some(4),
                 height: None,
             },
+            transform: Transform::Identity,
             quality: 100,
             filename_component: "output_".into(),
             filename_mode: "prefix".into(),
@@ -1096,6 +1367,7 @@ mod tests {
                         width,
                         height: None,
                     },
+                    transform: Transform::Identity,
                     quality: 100,
                     filename_component: String::new(),
                     filename_mode: "prefix".into(),
@@ -1167,6 +1439,7 @@ mod tests {
                 width: None,
                 height: None,
             },
+            transform: Transform::Identity,
             quality: 100,
             filename_component: String::new(),
             filename_mode: "prefix".into(),
@@ -1228,6 +1501,7 @@ mod tests {
                 width: Some(480),
                 height: None,
             },
+            transform: Transform::Identity,
             quality: 100,
             filename_component: String::new(),
             filename_mode: "prefix".into(),
@@ -1277,7 +1551,7 @@ mod tests {
         assert_eq!(decoded.color(), ColorType::Rgba16);
         assert_eq!(decoded.to_rgba16(), pixels);
 
-        let resized = resize_image(&image, Some(4), None);
+        let resized = resize_image(image, Some(4), None);
         assert_eq!(resized.color(), ColorType::Rgba16);
         let resized_encoded =
             encode_image(&resized, &ExportFormat::Png, 100).expect("encode resized 16-bit PNG");
@@ -1343,6 +1617,7 @@ mod tests {
                 width: Some(32),
                 height: None,
             },
+            transform: Transform::Identity,
             quality: 100,
             filename_component: String::new(),
             filename_mode: "prefix".into(),
@@ -1355,6 +1630,11 @@ mod tests {
         let converted =
             image::open(output_directory.join("source.png")).expect("open converted HEIC output");
         assert_eq!(converted.dimensions(), (32, 16));
+
+        let rotated = transformed_png(&heic_path, Transform::Rotate90, None, None);
+        assert_eq!(rotated.dimensions(), (32, 64));
+        assert_eq!(rotated.get_pixel(27, 32), *top);
+        assert_eq!(rotated.get_pixel(4, 32), *bottom);
 
         let external_fixture = std::env::var_os("BULKPIXEL_HEIC_FIXTURE");
         let fixture_path = external_fixture
@@ -1405,6 +1685,7 @@ mod tests {
                 width: Some(64),
                 height: None,
             },
+            transform: Transform::Identity,
             quality: 90,
             filename_component: String::new(),
             filename_mode: "prefix".into(),

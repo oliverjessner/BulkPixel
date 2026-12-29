@@ -50,6 +50,86 @@ pub enum CollisionMode {
     Overwrite,
 }
 
+/// One of the eight distinct results of successive quarter turns and flips.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Transform {
+    #[default]
+    Identity,
+    Rotate90,
+    Rotate180,
+    Rotate270,
+    FlipHorizontal,
+    FlipVertical,
+    Transpose,
+    Transverse,
+}
+
+impl Transform {
+    // Each orientation is a clockwise rotation, optionally followed by a horizontal flip.
+    const ROTATIONS: [Self; 4] = [
+        Self::Identity,
+        Self::Rotate90,
+        Self::Rotate180,
+        Self::Rotate270,
+    ];
+    const REFLECTIONS: [Self; 4] = [
+        Self::FlipHorizontal,
+        Self::Transpose,
+        Self::FlipVertical,
+        Self::Transverse,
+    ];
+
+    fn parts(self) -> (usize, bool) {
+        match self {
+            Self::Identity => (0, false),
+            Self::Rotate90 => (1, false),
+            Self::Rotate180 => (2, false),
+            Self::Rotate270 => (3, false),
+            Self::FlipHorizontal => (0, true),
+            Self::Transpose => (1, true),
+            Self::FlipVertical => (2, true),
+            Self::Transverse => (3, true),
+        }
+    }
+
+    pub fn then(self, operation: Self) -> Self {
+        let (turns, mirrored) = self.parts();
+        let (more, flip) = operation.parts();
+        // Moving a turn past a previous reflection reverses its direction.
+        let total = (turns + if mirrored { 4 - more } else { more }) % 4;
+        if mirrored ^ flip {
+            Self::REFLECTIONS[total]
+        } else {
+            Self::ROTATIONS[total]
+        }
+    }
+
+    pub fn swaps_axes(self) -> bool {
+        self.parts().0 % 2 == 1
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Identity => "identity",
+            Self::Rotate90 => "rotate90",
+            Self::Rotate180 => "rotate180",
+            Self::Rotate270 => "rotate270",
+            Self::FlipHorizontal => "flipHorizontal",
+            Self::FlipVertical => "flipVertical",
+            Self::Transpose => "transpose",
+            Self::Transverse => "transverse",
+        }
+    }
+
+    pub fn from_value(value: &str) -> Option<Self> {
+        Self::ROTATIONS
+            .into_iter()
+            .chain(Self::REFLECTIONS)
+            .find(|transform| transform.as_str() == value)
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct ResizeOptions {
     pub width: Option<u32>,
@@ -68,6 +148,8 @@ pub struct ConversionRequest {
     pub images: Vec<ConversionImageInput>,
     pub format: ExportFormat,
     pub resize: ResizeOptions,
+    #[serde(default)]
+    pub transform: Transform,
     pub quality: u8,
     pub filename_component: String,
     pub filename_mode: String,
@@ -233,6 +315,8 @@ pub struct SavePresetRequest {
     pub resize_mode: String,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    #[serde(default)]
+    pub transform: Transform,
     pub quality: u8,
     pub filename_component: String,
     pub filename_mode: String,
@@ -248,6 +332,7 @@ pub struct ConversionPreset {
     pub resize_mode: String,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    pub transform: Transform,
     pub quality: u8,
     pub filename_component: String,
     pub filename_mode: String,
@@ -283,6 +368,7 @@ impl ConversionRequest {
             images,
             format,
             resize,
+            transform: preset.transform,
             quality: preset.quality,
             filename_component: preset.filename_component.clone(),
             filename_mode: preset.filename_mode.clone(),

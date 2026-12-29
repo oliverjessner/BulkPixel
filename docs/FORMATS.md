@@ -18,9 +18,11 @@ BulkPixel uses the same conversion pipeline in the desktop app and CLI. The tabl
 
 ## Format Notes
 
+All supported inputs and exports use the same rotation and flip controls. BulkPixel applies the decoder’s source orientation once, then applies the selected transformation before resizing. A quarter turn swaps the axes, so a width setting applies to the new width. Rotation and flipping rearrange pixels without changing their channel depth or alpha.
+
 - JPEG, WebP, and AVIF exports use the selected quality setting.
 - PNG exports use lossless compression. If the decoded source contains 16-bit channels, PNG preserves that channel depth, including after resizing.
-- SVG files are rasterized during import at the requested width or height while preserving their aspect ratio.
+- SVG previews use a small raster. For export, BulkPixel maps the requested size back to the source axes and rasterizes the vector once at the required resolution before rotating or flipping the pixels.
 - HEIC and HEIF use the native macOS decoder. BulkPixel applies image orientation, converts embedded color profiles such as Display P3 to sRGB, and produces SDR output. For HDR files, it uses the author-provided SDR-compatible base image so highlight detail is preserved instead of clipping the expanded gain map into an 8-bit export.
 - TIFF imports the first page of a multipage file. Decoded 16-bit channels are preserved when exporting to PNG.
 - GIF and JPEG XL import the first frame of an animated file and export a still image. Transparency is preserved in PNG, WebP, and AVIF exports; JPEG composites it onto white.

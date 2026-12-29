@@ -7,6 +7,8 @@ The macOS Dock menu provides `Convert`, `Presets`, and `Watched Folders` shortcu
 
 The desktop sidebar starts expanded and saves its state locally under `bulkpixel.sidebar.collapsed`. This display preference has no CLI flag. Clicking the logo opens the same statistics available through `bulkpixel stats`.
 
+The desktop **Export Settings** panel remembers which sections are open. Opening or closing a section leaves its settings in effect. The CLI uses the conversion values directly and has no display controls.
+
 The desktop **Settings** view (⌘,) offers **System**, **Light**, and **Dark** under **Appearance** and **English** or **Deutsch** under **Language**. Defaults are the system appearance and English. These preferences are saved locally and apply immediately to the desktop interface. The CLI keeps its English output and existing command names. Conversion options, presets and statistics remain shared.
 
 The desktop app menu and **Settings → About BulkPixel** open the same About modal with native app metadata and links opened in the default browser; terminal users can read the same release version with `bulkpixel --version`.
@@ -73,6 +75,8 @@ Press Ctrl+C during URL import to cancel page discovery and pending downloads. E
 
 Temporary originals and partial downloads are isolated in a private cache session and removed when the CLI finishes. Abandoned sessions are cleaned up on the next URL import without deleting active sessions from another app/CLI process. Conversion collisions, overwrite behavior, presets, output folders, and shared statistics follow the existing rules below. Downloads themselves do not increment conversion counters. The desktop app retains successful imports in its queue after a partial failure or cancellation; the CLI exports successful downloads and then cleans up its temporary originals.
 
+### Convert without a preset
+
 Required:
 
 - `--input` and/or `--url`
@@ -84,13 +88,15 @@ Optional:
 - `--height`
 - `--format` default: `webp`
 - `--quality` default: `100`
+- `--rotate 90`, `--rotate 180` or `--rotate 270`
+- `--flip-horizontal`, `--flip-vertical`, `--reset-transform`
 - `--prefix`
 - `--postfix`
 - `--overwrite`
 - `--silent`
 
 BulkPixel does not overwrite files by default. If an output file already exists, the affected conversion fails with an error.
-Use `--overwrite` to allow the CLI to replace existing output files.
+Use `--overwrite` to allow the CLI to replace existing output files. BulkPixel rejects any overwrite that would replace a source image in the batch.
 
 Inputs with the same filename stem, such as `test.gif` and `test.jp2`, target the same output filename. Convert these to separate output folders or use different prefixes/postfixes in separate commands. `--overwrite` does not allow two inputs in one batch to write the same output path. The desktop app instead adds numeric suffixes automatically.
 
@@ -142,6 +148,28 @@ Output Folder: ./exports
 
 Use `--silent` to suppress this summary.
 
+### Rotate and flip
+
+BulkPixel applies the source orientation first, then your operations in command-line order, then resizes the result. Each operation acts on the current orientation. The same rules apply to local files, URLs, presets and Watched Folders.
+
+| Option              | Effect                                           |
+| ------------------- | ------------------------------------------------ |
+| `--rotate 90`       | Rotate 90° clockwise (right)                     |
+| `--rotate 180`      | Rotate half a turn                               |
+| `--rotate 270`      | Rotate 270° clockwise (90° left)                 |
+| `--flip-horizontal` | Swap left and right                              |
+| `--flip-vertical`   | Swap top and bottom                              |
+| `--reset-transform` | Clear all preceding rotation and flip operations |
+
+These are the only accepted rotation angles. Repeat or combine options to reach any of the eight orientations. For example, two right turns equal `--rotate 180`, and flipping twice on the same axis cancels out.
+
+```sh
+bulkpixel convert --input ./photo.png --output-dir ./exports --format png \
+  --rotate 90 --flip-horizontal --width 800
+```
+
+This rotates the image right, mirrors the rotated image left to right and scales the new width to 800 pixels. A 1200 × 800 source becomes 800 × 1200. Reversing the flip and rotation produces a different orientation.
+
 ## List Presets
 
 ```sh
@@ -158,21 +186,25 @@ Export Format: WEBP
 Width: 1200
 Height: Auto
 Quality: 100%
+Transform: Original
 Postfix: _1200
 Output Folder: /Users/oli/exports
 ```
 
 `Prefix` or `Postfix` is only shown when a value is set.
+The `Transform` line shows `Original` or the equivalent CLI flags for the saved orientation. Existing presets start with `Original`. PNG quality is shown as `Lossless`.
 
 ## Convert With a Preset
 
-When `--preset` is set, conversion settings come from the preset.
-Only `--input` is relevant; other conversion flags are ignored.
+Pass local files with `--input`, URLs with `--url`, or both. With one preset, omitting transform options uses the saved orientation. Any transform options replace it for this run only, starting from the original orientation. Use `--reset-transform` alone to skip a saved transform. Other conversion settings come from the preset.
 
 ```sh
 bulkpixel convert \
   --preset "Blog Header" \
   --input ./image-1.png ./image-2.png
+
+# Override only the transform for this run
+bulkpixel convert --preset "Blog Header" --input ./photo.png --rotate 270
 ```
 
 Feedback:
@@ -197,11 +229,11 @@ bulkpixel convert \
   --input ./image-1.png ./image-2.png
 ```
 
-The desktop **Convert** view and the CLI apply each selected preset to the same original inputs. Each preset uses its saved format, resize settings, quality, filename marker and output directory. Both check the full set before conversion. Each marker must be non-empty and unique for its position after filename sanitization. Different presets that produce the same destination path also stop the batch before any output is written.
+The desktop **Convert** view and the CLI apply each selected preset to the same original inputs. Each preset uses its saved transform, format, resize settings, quality, filename marker and output directory. The CLI rejects transform overrides when multiple presets are selected. Both check the full set before conversion. Each marker must be non-empty and unique for its position after filename sanitization. Different presets that produce the same destination path also stop the batch before any output is written.
 
 The desktop app adds numeric suffixes for existing files and repeated input stems within a preset. CLI preset runs refuse to overwrite existing files. Each successful output contributes to its own format counter and the byte totals. A failed output has its own error and does not increase those totals.
 
-The desktop picker can hold temporary edits for a single preset while you switch selections. For a one-off override in the CLI, supply the desired conversion flags directly without `--preset`. Neither workflow modifies the stored preset.
+The desktop picker can hold temporary edits for a single preset while you switch selections. For one-off changes beyond rotation and flipping in the CLI, supply conversion flags directly without `--preset`. Neither workflow modifies the stored preset.
 
 Feedback:
 
@@ -242,6 +274,7 @@ Optional:
 - `--prefix`
 - `--postfix`
 - `--quality` default: `100`
+- [Rotation and flip options](#rotate-and-flip) default to the original orientation
 
 ```sh
 bulkpixel presets create \
@@ -262,7 +295,21 @@ bulkpixel presets update \
   --quality 90
 ```
 
-Only the passed values are changed.
+Omitted settings stay unchanged. Transform options replace the entire saved orientation, starting from the original. To clear a saved transform, use `--reset-transform`.
+
+```sh
+bulkpixel presets update --name "Blog Header" --rotate 90 --flip-vertical
+bulkpixel presets update --name "Blog Header" --reset-transform
+```
+
+## Duplicate a Preset
+
+Use `--new-name` to save a copy. The copy inherits the source transform and all other settings unless you override them with the same options as `presets update`. Give the copy a distinct prefix or postfix to use both presets together.
+
+```sh
+bulkpixel presets duplicate --name "Blog Header" --new-name "Portrait" \
+  --postfix "_portrait" --rotate 90
+```
 
 ## Delete a Preset
 
@@ -275,9 +322,11 @@ bulkpixel presets delete \
 
 Watched Folder rules use the same SQLite database as the desktop app. Every rule has a required name. The desktop app performs the actual watching while it is running, and rules created or changed through the CLI are loaded the next time the desktop app starts.
 
+Each selected preset applies its own saved transform to the incoming file before resizing. Change the transform with `presets update`.
+
 Supported watched formats are `jpeg` (or its `jpg` alias), `png`, `webp`, `avif`, `svg`, `heic` (or its `heif` alias), `tiff` (or its `tif` alias), `gif`, `jxl`, `jp2`, and `ico`. Both `.jpg` and `.jpeg` files match JPEG; both `.heic` and `.heif` files match HEIC; both `.tif` and `.tiff` files match TIFF. Files in subfolders are not watched. Multiple selected presets must have unique non-empty prefixes or postfixes.
 
-Overwrite is disabled by default for each Watched Folder. When an output filename already exists, the watcher keeps it and adds a suffix to the new file, such as `1_1.png`. Enable **Overwrite existing output files** in the desktop rule or pass `--overwrite` when creating or updating a CLI rule to replace the existing output instead. The setting applies to every preset assigned to that rule. `watched-folders list` shows each rule's `Overwrite` value.
+Overwrite is disabled by default for each Watched Folder. When an output filename already exists, the watcher keeps it and adds a suffix to the new file, such as `1_1.png`. Enable **Overwrite existing output files** in the desktop rule or pass `--overwrite` when creating or updating a CLI rule to replace the existing output instead. The setting applies to every preset assigned to that rule. Source images in the batch remain protected even with overwrite enabled. `watched-folders list` shows each rule's `Overwrite` value.
 
 Watched Folder rules can be chained: when one rule writes a supported output directly into another enabled Watched Folder, the matching downstream rule runs automatically. BulkPixel deduplicates the native file event, stops a chain before it repeats a rule, and limits each chain to eight rules.
 

@@ -9,7 +9,7 @@ use crate::{
     models::{
         validate_multiple_preset_markers, CollisionMode, ConversionImageInput, ConversionPreset,
         ConversionRequest, ConversionResponse, ConversionStatistics, ExportFormat, MagicDirectory,
-        ResizeOptions, SaveMagicDirectoryRequest, SavePresetRequest,
+        ResizeOptions, SaveMagicDirectoryRequest, SavePresetRequest, Transform,
     },
     presets::{
         delete_preset_by_name_for_cli, find_preset_by_name_for_cli, list_presets_for_cli,
@@ -27,10 +27,11 @@ const HELP_TEXT: &str = concat!(
 Usage:
   bulkpixel convert --input <file...> --output-dir <dir> [options]
   bulkpixel convert --url <http(s)-url...> --output-dir <dir> [--url-max-mb <1-200>] [options]
-  bulkpixel convert --preset <name...> --input <file...> [--silent]
+  bulkpixel convert --preset <name...> --input <file...> [transform options for one preset] [--silent]
   bulkpixel presets list
   bulkpixel presets create --name <name> --output-dir <dir> --format <format> [options]
   bulkpixel presets update --name <name> [options]
+  bulkpixel presets duplicate --name <name> --new-name <copy> [options]
   bulkpixel presets delete --name <name>
   bulkpixel watched-folders list
   bulkpixel watched-folders create --name <name> --path <dir> --formats <format...> --presets <name...>
@@ -49,6 +50,14 @@ Input formats:
 
 Export formats:
   jpeg, png, webp, avif
+
+Transform options for convert and presets create, update and duplicate:
+  --rotate <90|180|270>  Rotate clockwise in degrees
+  --flip-horizontal      Swap left and right
+  --flip-vertical        Swap top and bottom
+  --reset-transform      Restore the original orientation
+  Operations run left to right before resizing. Supplied options replace the saved
+  transform. With convert --preset this override is temporary and requires one preset.
 
 Watched formats:
   jpeg (jpg), png, webp, avif, svg, heic (heif), tiff (tif), gif, jxl, jp2, ico
@@ -77,6 +86,7 @@ struct ConvertOptions {
     height: Option<String>,
     format: Option<String>,
     quality: Option<String>,
+    transform: Option<Transform>,
     prefix: Option<String>,
     postfix: Option<String>,
     overwrite: bool,
@@ -86,11 +96,13 @@ struct ConvertOptions {
 #[derive(Debug, Default)]
 struct PresetOptions {
     name: Option<String>,
+    new_name: Option<String>,
     output_dir: Option<String>,
     width: Option<String>,
     height: Option<String>,
     format: Option<String>,
     quality: Option<String>,
+    transform: Option<Transform>,
     prefix: Option<String>,
     postfix: Option<String>,
 }
@@ -327,6 +339,7 @@ fn build_direct_conversion_request(options: &ConvertOptions) -> Result<Conversio
         format,
         resize,
         quality,
+        transform: options.transform.unwrap_or_default(),
         filename_component,
         filename_mode,
         output_dir,
@@ -336,7 +349,10 @@ fn build_direct_conversion_request(options: &ConvertOptions) -> Result<Conversio
 
 fn run_preset_conversion(options: ConvertOptions) -> Result<i32, String> {
     let inputs = require_inputs(&options.inputs)?;
-    let presets = load_requested_presets(&options.preset_names)?;
+    let mut presets = load_requested_presets(&options.preset_names)?;
+    if let ([preset], Some(transform)) = (presets.as_mut_slice(), options.transform) {
+        preset.transform = transform;
+    }
 
     let input_format = input_format_label(&inputs);
     let requests = preset_requests(&conversion_inputs(inputs), &presets, CollisionMode::Error)?;
@@ -383,7 +399,7 @@ fn handle_presets(args: &[String]) -> Result<i32, String> {
         return Err("Missing presets command.".into());
     };
 
-    if command == "--help" || command == "-h" {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!("{HELP_TEXT}");
         return Ok(0);
     }
@@ -395,21 +411,29 @@ fn handle_presets(args: &[String]) -> Result<i32, String> {
             Ok(0)
         }
         "create" => {
-            let options = parse_preset_options(&args[1..])?;
+            let options = parse_preset_options(command, &args[1..])?;
             let request = build_create_preset_request(options)?;
             let preset = save_preset_for_cli(request).map_err(|error| error.to_string())?;
             println!("Preset created: {}", preset.name);
             Ok(0)
         }
-        "update" => {
-            let options = parse_preset_options(&args[1..])?;
-            let preset = update_preset_request(options)?;
-            let preset = save_preset_for_cli(preset).map_err(|error| error.to_string())?;
-            println!("Preset updated: {}", preset.name);
+        "update" | "duplicate" => {
+            let mut options = parse_preset_options(command, &args[1..])?;
+            let new_name = options.new_name.take();
+            let mut request = update_preset_request(options)?;
+            let action = if command == "duplicate" {
+                request.id = None;
+                request.name = new_name.ok_or("--new-name is required for presets duplicate.")?;
+                "duplicated"
+            } else {
+                "updated"
+            };
+            let preset = save_preset_for_cli(request).map_err(|error| error.to_string())?;
+            println!("Preset {action}: {}", preset.name);
             Ok(0)
         }
         "delete" => {
-            let options = parse_preset_options(&args[1..])?;
+            let options = parse_preset_options(command, &args[1..])?;
             let name = options
                 .name
                 .ok_or_else(|| "--name is required.".to_string())?;
@@ -432,6 +456,40 @@ fn handle_stats(args: &[String]) -> Result<i32, String> {
     Ok(0)
 }
 
+// None means no override. An explicit reset (or operations that cancel out)
+// must replace a saved transform with identity.
+fn take_transform(
+    args: &[String],
+    index: usize,
+    current: &mut Option<Transform>,
+) -> Result<Option<usize>, String> {
+    let (operation, next) = match args[index].as_str() {
+        "--rotate" => {
+            let (value, next) = take_one_value(args, index)?;
+            let rotation = match value.as_str() {
+                "90" => Transform::Rotate90,
+                "180" => Transform::Rotate180,
+                "270" => Transform::Rotate270,
+                _ => {
+                    return Err(format!(
+                        "Invalid --rotate value '{value}'. Use 90, 180 or 270 clockwise degrees."
+                    ))
+                }
+            };
+            (rotation, next)
+        }
+        "--flip-horizontal" => (Transform::FlipHorizontal, index + 1),
+        "--flip-vertical" => (Transform::FlipVertical, index + 1),
+        "--reset-transform" => {
+            *current = Some(Transform::Identity);
+            return Ok(Some(index + 1));
+        }
+        _ => return Ok(None),
+    };
+    *current = Some(current.unwrap_or_default().then(operation));
+    Ok(Some(next))
+}
+
 fn parse_convert_options(args: &[String]) -> Result<ConvertOptions, String> {
     let mut options = ConvertOptions {
         format: Some("webp".into()),
@@ -441,6 +499,10 @@ fn parse_convert_options(args: &[String]) -> Result<ConvertOptions, String> {
     let mut index = 0_usize;
 
     while index < args.len() {
+        if let Some(next) = take_transform(args, index, &mut options.transform)? {
+            index = next;
+            continue;
+        }
         match args[index].as_str() {
             "--url" => {
                 let (values, next_index) = take_values(args, index)?;
@@ -523,15 +585,29 @@ fn parse_convert_options(args: &[String]) -> Result<ConvertOptions, String> {
         }
     }
 
+    if options.preset_names.len() > 1 && options.transform.is_some() {
+        return Err("Transform overrides require a single preset. Multiple presets use their own saved transforms.".into());
+    }
     Ok(options)
 }
 
-fn parse_preset_options(args: &[String]) -> Result<PresetOptions, String> {
+fn parse_preset_options(command: &str, args: &[String]) -> Result<PresetOptions, String> {
     let mut options = PresetOptions::default();
     let mut index = 0_usize;
 
     while index < args.len() {
+        if command != "delete" {
+            if let Some(next) = take_transform(args, index, &mut options.transform)? {
+                index = next;
+                continue;
+            }
+        }
         match args[index].as_str() {
+            "--new-name" if command == "duplicate" => {
+                let (value, next_index) = take_one_value(args, index)?;
+                options.new_name = Some(value);
+                index = next_index;
+            }
             "--name" => {
                 let (value, next_index) = take_one_value(args, index)?;
                 options.name = Some(value);
@@ -778,6 +854,7 @@ fn build_create_preset_request(options: PresetOptions) -> Result<SavePresetReque
         width,
         height,
         quality,
+        transform: options.transform.unwrap_or_default(),
         filename_component,
         filename_mode,
         output_directory,
@@ -798,6 +875,7 @@ fn update_preset_request(options: PresetOptions) -> Result<SavePresetRequest, St
         width: existing.width,
         height: existing.height,
         quality: existing.quality,
+        transform: options.transform.unwrap_or(existing.transform),
         filename_component: existing.filename_component,
         filename_mode: existing.filename_mode,
         output_directory: existing.output_directory,
@@ -1087,6 +1165,19 @@ fn print_multi_preset_report(reports: &[ConversionReport]) {
     println!("Saved: {}", format_bytes(saved));
 }
 
+fn transform_label(transform: Transform) -> &'static str {
+    match transform {
+        Transform::Identity => "Original",
+        Transform::Rotate90 => "--rotate 90",
+        Transform::Rotate180 => "--rotate 180",
+        Transform::Rotate270 => "--rotate 270",
+        Transform::FlipHorizontal => "--flip-horizontal",
+        Transform::FlipVertical => "--flip-vertical",
+        Transform::Transpose => "--rotate 90 --flip-horizontal",
+        Transform::Transverse => "--rotate 90 --flip-vertical",
+    }
+}
+
 fn print_presets(presets: &[ConversionPreset]) {
     println!("BulkPixel Presets ({})", presets.len());
     println!("-----------------");
@@ -1106,7 +1197,12 @@ fn print_presets(presets: &[ConversionPreset]) {
             "Height: {}",
             preset_dimension_label(preset.height, preset.resize_mode == "none")
         );
-        println!("Quality: {}%", preset.quality);
+        if preset.format == "png" {
+            println!("Quality: Lossless");
+        } else {
+            println!("Quality: {}%", preset.quality);
+        }
+        println!("Transform: {}", transform_label(preset.transform));
 
         if !preset.filename_component.trim().is_empty() {
             if preset.filename_mode == "postfix" {
@@ -1278,8 +1374,8 @@ fn format_arrow() -> &'static str {
 mod tests {
     use super::{
         build_direct_conversion_request, build_update_magic_directory_request_from_existing,
-        convert_images, parse_convert_options, parse_magic_directory_options, MagicDirectory,
-        HELP_TEXT,
+        convert_images, parse_convert_options, parse_magic_directory_options, parse_preset_options,
+        transform_label, MagicDirectory, Transform, HELP_TEXT,
     };
     use std::{
         fs,
@@ -1289,6 +1385,83 @@ mod tests {
     #[test]
     fn help_includes_the_package_version() {
         assert!(HELP_TEXT.starts_with(&format!("BulkPixel CLI {}", env!("CARGO_PKG_VERSION"))));
+    }
+
+    #[test]
+    fn transform_options_round_trip_from_the_preset_list_and_apply_in_order() {
+        for transform in [
+            Transform::Rotate90,
+            Transform::Rotate180,
+            Transform::Rotate270,
+            Transform::FlipHorizontal,
+            Transform::FlipVertical,
+            Transform::Transpose,
+            Transform::Transverse,
+        ] {
+            let args = transform_label(transform)
+                .split_whitespace()
+                .map(String::from)
+                .collect::<Vec<_>>();
+            assert_eq!(
+                parse_convert_options(&args).unwrap().transform,
+                Some(transform)
+            );
+            assert_eq!(
+                parse_preset_options("create", &args).unwrap().transform,
+                Some(transform)
+            );
+        }
+
+        assert_eq!(parse_preset_options("update", &[]).unwrap().transform, None);
+        for (flags, expected) in [
+            ("--flip-horizontal --rotate 90", Transform::Transverse),
+            ("--rotate 90 --rotate 270", Transform::Identity),
+            ("--flip-vertical --flip-vertical", Transform::Identity),
+            (
+                "--rotate 90 --reset-transform --flip-horizontal",
+                Transform::FlipHorizontal,
+            ),
+            ("--reset-transform", Transform::Identity),
+        ] {
+            let args = flags
+                .split_whitespace()
+                .map(String::from)
+                .collect::<Vec<_>>();
+            assert_eq!(
+                parse_preset_options("update", &args).unwrap().transform,
+                Some(expected)
+            );
+            assert_eq!(
+                parse_convert_options(&args).unwrap().transform,
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_rotations_and_shared_overrides_fail_before_import() {
+        for value in [
+            "",
+            "0",
+            "45",
+            "-90",
+            "360",
+            "90.0",
+            "left",
+            "--flip-vertical",
+        ] {
+            let args = ["--rotate".into(), value.into()];
+            assert!(parse_convert_options(&args)
+                .unwrap_err()
+                .contains("--rotate"));
+            assert!(parse_preset_options("update", &args)
+                .unwrap_err()
+                .contains("--rotate"));
+        }
+        let args = ["--preset", "Blog", "Header", "--flip-vertical"].map(String::from);
+        assert!(parse_convert_options(&args)
+            .unwrap_err()
+            .contains("single preset"));
     }
 
     #[test]
