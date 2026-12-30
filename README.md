@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/assets/icons/logo.png" width="112" height="112" alt="BulkPixel logo">
+  <img src="src/assets/logo.svg" width="112" height="112" alt="BulkPixel logo" />
 </p>
 
 # BulkPixel 🖼️
@@ -161,6 +161,8 @@ After `npm ci`, run `npm run check:docs` to check local links and images in trac
 For changes limited to `README.md`, `AGENTS.md` or Markdown files directly under `docs/`, CI checks all local documentation links and runs Prettier on the changed files. The Quality Gate requires both checks to pass. Changes to `docs/changelog.md` (release notes) or `docs/CLI.md` (CLI help), mixed changes, manual runs and unknown change sets trigger the full suite.
 
 Run `npm run screenshots` to refresh the README images with the sidebar collapsed. Use `npm run screenshots -- --sidebar` to capture both sidebar states in light and dark mode under `scripts/screenshots/sidebar/` using the local fixtures.
+
+Edit [the app logo](src/assets/logo.svg) to update the sidebar, About panel, favicon and README. Run `npm run sync:icons` to regenerate the desktop icons in `src-tauri/icons/` and commit them with the SVG. The same command updates the browser extension icons.
 
 ## Changelog
 

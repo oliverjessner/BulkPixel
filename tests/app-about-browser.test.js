@@ -19,7 +19,11 @@ test('one shared About modal uses Tauri metadata, contains focus, inherits theme
     const card = await page.$('#settings-view .oj-app-settings-identity');
     assert.equal(await card.$eval('h2', node => node.textContent), 'Native App Name');
     assert.equal(await card.$eval('p', node => node.textContent), '9.8.7');
-    assert.equal(await card.$eval('img', img => img.naturalWidth > 0 && img.getAttribute('src')), '/assets/icons/logo.png');
+    assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), '/assets/logo.svg');
+    for (const logo of [page.locator('.oj-sidebar-brand > img'), page.locator('#settings-view .oj-app-settings-identity img')]) {
+        assert.equal(await logo.getAttribute('src'), '/assets/logo.svg');
+        await logo.evaluate(image => image.decode());
+    }
     assert.equal(await card.evaluate(node => getComputedStyle(node).getPropertyValue('--oj-accent').trim()), '#22c55e');
     await page.click('.oj-app-settings button');
     await page.waitForSelector('.oj-about-modal[open] .oj-about-panel');
