@@ -5,24 +5,28 @@ import { bindCompareControls, showZoom } from './compare-controls.js';
 import { formatBytes, formatPercent } from './formatters.js';
 import { decimal, localizedMessage, t } from './i18n.js';
 
+function setSizeNote(selector, bytes, message) {
+    const note = document.querySelector(selector);
+    note.hidden = bytes <= 0;
+    note.querySelector('span').textContent = note.hidden ? '' : t(message, { size: formatBytes(bytes) });
+}
+
 function setMetrics(header) {
     const { inputBytes, outputBytes, ssim, ssimError } = header ?? {};
     const valid = bytes => Number.isSafeInteger(bytes) && bytes >= 0;
-    const delta = valid(inputBytes) && valid(outputBytes) ? outputBytes - inputBytes : null;
+    const comparable = valid(inputBytes) && valid(outputBytes);
+    const delta = comparable ? outputBytes - inputBytes : 0;
     const change = document.querySelector('#compare-change');
     const reason = document.querySelector('#compare-reason');
-    const warning = document.querySelector('#compare-warning');
     document.querySelector('#compare-input').textContent = valid(inputBytes) ? formatBytes(inputBytes) : '—';
     document.querySelector('#compare-output').textContent = valid(outputBytes) ? formatBytes(outputBytes) : '—';
     change.textContent =
-        delta !== null && inputBytes > 0
+        comparable && inputBytes > 0
             ? (delta > 0 ? '+' : delta < 0 ? '−' : '') + formatPercent((100 * delta) / inputBytes)
             : '—';
-    change.dataset.growth = String(delta > 0);
-    warning.hidden = !(delta > 0);
-    warning.querySelector('span').textContent = warning.hidden
-        ? ''
-        : t('{size} larger than input', { size: formatBytes(delta) });
+    change.dataset.direction = delta > 0 ? 'larger' : delta < 0 ? 'smaller' : '';
+    setSizeNote('#compare-warning', delta, '{size} larger than input');
+    setSizeNote('#compare-savings', -delta, '{size} smaller than input');
     document.querySelector('#compare-ssim').textContent = Number.isFinite(ssim) ? decimal(ssim, 4) : '—';
     reason.hidden = !header || Number.isFinite(ssim);
     reason.textContent = reason.hidden

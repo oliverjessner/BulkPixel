@@ -336,13 +336,14 @@ test('Compare retains view controls across quality changes, skips encodes and ha
     assert.equal(await page.inputValue('#format-toggle input:checked'), 'png');
 });
 
-test('measurement warnings follow unrounded byte counts and clear on equal, smaller or unknown sizes', async t => {
+test('size notes follow unrounded byte counts and clear on equal or unknown sizes', async t => {
     const { page } = await appBrowser(t, { initialize, scenario: 'convert' });
     await navigate(page, 'compare');
     await ready(page);
     const warning = page.locator('#compare-warning');
+    const savings = page.locator('#compare-savings');
     const change = page.locator('#compare-change');
-    const neutral = await change.evaluate(el => getComputedStyle(el).color);
+    const color = el => getComputedStyle(el).color;
     const sizes = async (inputBytes, outputBytes) => {
         await page.evaluate(
             values => {
@@ -354,16 +355,31 @@ test('measurement warnings follow unrounded byte counts and clear on equal, smal
         await ready(page);
     };
     assert.ok(await warning.isHidden());
+    assert.equal(await savings.innerText(), '512 B smaller than input');
+    await sizes(10240, 2355);
+    assert.equal(await savings.innerText(), '7.7 KB smaller than input');
+    const success = await savings.evaluate(color);
+    assert.equal(await change.evaluate(color), success);
+    await sizes(1025, 1024);
+    assert.equal(await savings.innerText(), '1 B smaller than input');
+    assert.equal(await change.textContent(), '−0.1%');
     await sizes(1024, 1025);
+    assert.ok(await savings.isHidden());
     assert.equal(await text(page, '#compare-input'), '1.0 KB');
     assert.equal(await text(page, '#compare-output'), '1.0 KB');
     assert.equal(await change.textContent(), '+0.1%');
-    assert.notEqual(await change.evaluate(el => getComputedStyle(el).color), neutral);
+    const growth = await warning.evaluate(color);
+    assert.equal(await change.evaluate(color), growth);
+    assert.notEqual(growth, success);
     assert.equal(await warning.innerText(), '1 B larger than input');
     assert.ok(await warning.isVisible());
     await sizes(1024, 1024);
     assert.equal(await change.textContent(), '0.0%');
     assert.ok(await warning.isHidden());
+    assert.ok(await savings.isHidden());
+    const neutral = await change.evaluate(color);
+    assert.notEqual(neutral, growth);
+    assert.notEqual(neutral, success);
     await sizes(0, 2048);
     assert.equal(await text(page, '#compare-input'), '0 B');
     assert.equal(await change.textContent(), '—');
@@ -372,6 +388,7 @@ test('measurement warnings follow unrounded byte counts and clear on equal, smal
     assert.equal(await text(page, '#compare-output'), '0 B');
     assert.equal(await change.textContent(), '−100.0%');
     assert.ok(await warning.isHidden());
+    assert.equal(await savings.innerText(), '1.0 KB smaller than input');
     for (const [input, output, missing] of [
         [undefined, 1024, 'input'],
         [1024, undefined, 'output'],
@@ -380,6 +397,7 @@ test('measurement warnings follow unrounded byte counts and clear on equal, smal
         assert.equal(await text(page, '#compare-' + missing), '—');
         assert.equal(await change.textContent(), '—');
         assert.ok(await warning.isHidden());
+        assert.ok(await savings.isHidden());
     }
 });
 
@@ -404,6 +422,7 @@ test('Compare coalesces rapid input and ignores superseded successes and errors 
     assert.equal(await summary(page), '5 images · JPEG · Quality 80');
     for (const id of ['input', 'output', 'change', 'ssim']) assert.equal(await text(page, '#compare-' + id), '—');
     assert.ok(await page.isHidden('#compare-warning'));
+    assert.ok(await page.isHidden('#compare-savings'));
     for (let i = 0; i < 3; i++) await page.click('#compare-next');
     await format(page, 'webp');
     assert.equal(await page.evaluate(() => window.calls.length), 2);
@@ -505,6 +524,7 @@ test('German Compare fits 640 × 640 in dark mode, reads saved multi presets and
     assert.equal(await text(page, '[data-view="compare"] span'), 'Vergleichen');
     assert.equal(await page.locator('#compare-apply').innerText(), 'Einstellungen übernehmen');
     assert.equal(await summary(page), '5 Bilder · WEBP · Qualität 86');
+    assert.equal(await page.locator('#compare-savings').innerText(), '512 B kleiner als die Eingabedatei');
     assert.equal(await text(page, '#compare-ssim'), '-0,0246');
     assert.ok(await page.isVisible('#compare-hint'));
     assert.ok(await page.isDisabled('#compare-apply'));

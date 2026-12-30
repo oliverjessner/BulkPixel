@@ -20,6 +20,7 @@ export default {
     'Size change': 'Größenänderung',
     'Preview result': 'Vorschauergebnis',
     '{size} larger than input': '{size} größer als die Eingabedatei',
+    '{size} smaller than input': '{size} kleiner als die Eingabedatei',
     'Hide export settings': 'Exporteinstellungen ausblenden',
     'Show export settings': 'Exporteinstellungen einblenden',
     Hold: 'Für „Vorher“',

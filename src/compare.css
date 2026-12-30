@@ -380,12 +380,17 @@
     font-size: var(--oj-text-sm);
 }
 
-#compare-change[data-growth='true'],
+#compare-change[data-direction='larger'],
 #compare-warning {
     color: var(--oj-warning);
 }
 
-#compare-warning:not([hidden]) {
+#compare-change[data-direction='smaller'],
+#compare-savings {
+    color: var(--oj-success);
+}
+
+:is(#compare-warning, #compare-savings):not([hidden]) {
     display: flex;
     align-items: center;
     gap: var(--oj-space-3);
