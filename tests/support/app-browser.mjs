@@ -28,7 +28,15 @@ async function captureFailure(t, page, origin) {
 
 export async function appBrowser(
     t,
-    { width = 1380, height = 1000, scenario = 'empty', initialize, colorScheme = 'light', persist = false } = {}
+    {
+        width = 1380,
+        height = 1000,
+        deviceScaleFactor,
+        scenario = 'empty',
+        initialize,
+        colorScheme = 'light',
+        persist = false,
+    } = {}
 ) {
     let context;
     let activePage;
@@ -88,6 +96,7 @@ export async function appBrowser(
         context = await engine.launchPersistentContext(userDataDir ?? '', {
             ...(engine === chromium ? { executablePath: requireChromeExecutable(), chromiumSandbox: true } : {}),
             viewport: { width, height },
+            deviceScaleFactor,
             locale: 'en-US',
             colorScheme,
         });

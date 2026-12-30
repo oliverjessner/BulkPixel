@@ -25,7 +25,7 @@ struct AppMenuItems {
 #[tauri::command]
 pub(crate) fn set_menu_labels(
     app: tauri::AppHandle,
-    views: [String; 4],
+    views: [String; 5],
     about: String,
 ) -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -35,7 +35,7 @@ pub(crate) fn set_menu_labels(
         items.about.set_text(about).map_err(|e| e.to_string())?;
         items
             .settings
-            .set_text(format!("{}…", views[3]))
+            .set_text(format!("{}…", views[4]))
             .map_err(|e| e.to_string())?;
         app.run_on_main_thread(move || crate::dock_menu::set_labels(&views))
             .map_err(|e| e.to_string())?;

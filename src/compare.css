@@ -1,0 +1,228 @@
+#compare-view,
+#compare-workspace {
+    min-height: 0;
+    min-width: 0;
+    height: 100%;
+}
+
+#compare-view {
+    overflow: auto;
+}
+
+#compare-empty:not([hidden]) {
+    height: 100%;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    text-align: center;
+    gap: var(--oj-space-4);
+}
+
+#compare-empty i {
+    color: var(--oj-text-muted);
+    font-size: var(--oj-text-3xl);
+}
+
+#compare-workspace:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--oj-space-3);
+}
+
+.compare-toolbar,
+.compare-navigation,
+.compare-tools,
+.compare-controls {
+    display: flex;
+    align-items: center;
+    gap: var(--oj-space-2);
+    min-width: 0;
+}
+
+.compare-toolbar {
+    flex-wrap: wrap;
+}
+
+.compare-navigation {
+    flex: 1 1 20rem;
+}
+
+#compare-position {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.compare-tools {
+    margin-inline-start: auto;
+}
+
+#compare-view .oj-select {
+    width: auto;
+    min-height: var(--oj-control-height);
+    min-width: 0;
+    text-overflow: ellipsis;
+    font-size: var(--oj-text-sm);
+}
+
+#compare-view #compare-image {
+    flex: 1;
+    width: 0;
+}
+
+#compare-view #compare-preset {
+    max-width: min(100%, 14rem);
+}
+
+#compare-mode {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+.compare-stage {
+    flex: 1;
+    min-height: 8rem;
+    position: relative;
+    border-radius: var(--oj-radius-md);
+    background-color: var(--oj-surface);
+    box-shadow: inset 0 0 0 1px var(--oj-border);
+}
+
+#compare-viewer {
+    width: 100%;
+    height: 100%;
+}
+
+#compare-status {
+    position: absolute;
+    inset-inline: var(--oj-space-3);
+    bottom: var(--oj-space-3);
+    width: fit-content;
+    max-width: calc(100% - 2 * var(--oj-space-3));
+    margin-inline: auto;
+    padding: var(--oj-space-2) var(--oj-space-3);
+    border-radius: var(--oj-radius-md);
+    background: var(--oj-surface-active);
+    color: var(--oj-text);
+    box-shadow: var(--oj-shadow-sm);
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+
+#compare-status[role='alert'] {
+    color: var(--oj-danger);
+}
+
+.compare-footer {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--oj-space-3);
+}
+
+.compare-metrics {
+    margin: 0;
+    display: flex;
+    justify-content: space-between;
+    gap: var(--oj-space-3);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--oj-text-sm);
+}
+
+.compare-metrics dt {
+    color: var(--oj-text-muted);
+    font-size: var(--oj-text-xs);
+}
+
+.compare-metrics dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-weight: var(--oj-weight-bold);
+}
+
+#compare-change[data-growth='true'] {
+    color: var(--oj-warning);
+}
+
+.compare-info {
+    position: relative;
+}
+
+#compare-tip {
+    position: absolute;
+    z-index: var(--oj-z-tooltip);
+    bottom: 100%;
+    right: 50%;
+    translate: 50% 0;
+    width: min(19rem, 90cqi);
+    padding: var(--oj-space-3);
+    box-shadow: var(--oj-shadow-md);
+    border-radius: var(--oj-radius-md);
+    background: var(--oj-surface-active);
+    font-size: var(--oj-text-sm);
+}
+
+.compare-info:not(:hover, :focus-within) #compare-tip {
+    display: none;
+}
+
+.compare-controls {
+    padding-inline: var(--oj-space-2);
+}
+
+#compare-quality {
+    min-width: 0;
+    flex: 1;
+}
+
+#compare-value {
+    min-width: 3rem;
+    justify-content: center;
+}
+
+@container content (max-width: 1040px) {
+    #compare-tip {
+        right: 0;
+        translate: none;
+    }
+    .compare-footer {
+        grid-template-columns: 1fr auto auto;
+        gap: var(--oj-space-2);
+    }
+    .compare-metrics {
+        grid-column: span 2;
+    }
+    .compare-controls {
+        grid-column: span 2;
+        padding: 0;
+    }
+    #compare-apply {
+        grid-column: 3;
+    }
+}
+
+@container content (max-width: 620px) {
+    #compare-workspace:not([hidden]) {
+        gap: var(--oj-space-2);
+    }
+    .compare-tools {
+        width: 100%;
+        justify-content: space-between;
+    }
+    #compare-mode span {
+        padding-inline: var(--oj-space-2);
+    }
+    .compare-navigation {
+        flex-basis: 100%;
+    }
+    .compare-footer {
+        grid-template-columns: 1fr auto;
+    }
+    .compare-metrics {
+        grid-column: 1;
+        gap: var(--oj-space-1);
+        font-size: var(--oj-text-xs);
+    }
+    #compare-apply {
+        grid-column: 1 / -1;
+    }
+}

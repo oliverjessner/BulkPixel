@@ -156,12 +156,20 @@ jobs:
           cache: npm
       - name: Set up the pinned Rust toolchain
         run: rustup toolchain install --no-self-update
+      - name: Verify and install Blood 0.0.28 with its standard library
+        run: |
+          blood="$(sh scripts/install-blood.sh)"
+          echo "BLOOD=$blood" >> "$GITHUB_ENV"
       - run: brew install dav1d pkgconf
       - run: npm ci
       - run: npm run format:check:rust
       - run: npm run lint:rust
       - run: npm run test:rust
       - run: npm run build:check
+      - name: Exercise Compare in the native webview without Blood on PATH
+        run: |
+          cargo build --locked --manifest-path src-tauri/Cargo.toml --example compare_webview
+          env -u BLOOD PATH=/usr/bin:/bin:/usr/sbin:/sbin src-tauri/target/debug/examples/compare_webview
 
   quality-gate:
     name: Quality Gate

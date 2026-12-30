@@ -45,7 +45,7 @@ test('language changes live across views and dialogs, preserves the batch and su
         () => window.__BULKPIXEL_TEST_COMMANDS__.filter(c => c.command === 'set_menu_labels').at(-1).args
     );
     assert.deepEqual(labels, {
-        views: ['Konvertieren', 'Vorlagen', 'Überwachte Ordner', 'Einstellungen'],
+        views: ['Konvertieren', 'Vergleichen', 'Vorlagen', 'Überwachte Ordner', 'Einstellungen'],
         about: 'Über BulkPixel',
     });
     await page.click('.oj-app-settings button');

@@ -12,6 +12,8 @@
         <link rel="stylesheet" href="/vendor/oli-designsystem/styles.css" />
         <link rel="stylesheet" href="/styles.css" />
         <link rel="stylesheet" href="/crop.css" />
+        <link rel="stylesheet" href="/compare.css" />
+        <link rel="stylesheet" href="/compare-viewer.css" />
         <title>BulkPixel</title>
         <script type="module" src="/main.js" defer></script>
     </head>
@@ -24,6 +26,9 @@
             <nav class="oj-sidebar-nav" aria-label="Main view">
                 <a class="oj-nav-link" href="#convert-view" data-view="convert" aria-current="page">
                     <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span>Convert</span>
+                </a>
+                <a class="oj-nav-link" href="#compare-view" data-view="compare">
+                    <i class="fa-solid fa-table-columns" aria-hidden="true"></i><span>Compare</span>
                 </a>
                 <a class="oj-nav-link" href="#presets-view" data-view="presets">
                     <i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Presets</span>
@@ -414,6 +419,116 @@
                     </header>
                     <div id="image-inspector-body" class="oj-scroll-area image-inspector-body"></div>
                 </aside>
+            </main>
+
+            <main id="compare-view" class="app-view" aria-label="Compare" hidden>
+                <div id="compare-empty" class="oj-empty-state">
+                    <i class="fa-solid fa-images" aria-hidden="true"></i>
+                    <p class="oj-empty-state-title">Choose images to compare export settings.</p>
+                    <button id="compare-import" class="oj-button oj-button-primary" type="button">Choose Images</button>
+                    <p class="oj-helper" id="compare-import-status" role="status" hidden></p>
+                </div>
+                <div id="compare-workspace" hidden>
+                    <div class="compare-toolbar">
+                        <div class="compare-navigation">
+                            <button
+                                id="compare-previous"
+                                type="button"
+                                class="oj-button oj-button-secondary oj-button-compact"
+                                aria-label="Previous image"
+                            >
+                                <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                            </button>
+                            <span id="compare-position" class="oj-caption" aria-live="polite"></span>
+                            <button
+                                id="compare-next"
+                                type="button"
+                                class="oj-button oj-button-secondary oj-button-compact"
+                                aria-label="Next image"
+                            >
+                                <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                            </button>
+                            <select class="oj-select" id="compare-image" aria-label="Image selection"></select>
+                        </div>
+                        <select class="oj-select" id="compare-preset" aria-label="Preview preset" hidden></select>
+                        <div class="compare-tools">
+                            <select class="oj-select" id="compare-zoom" aria-label="Zoom">
+                                <option value="fit">Fit</option>
+                                <option value="100">100 %</option>
+                                <option value="200">200 %</option>
+                                <option value="400">400 %</option>
+                            </select>
+                            <div id="compare-mode" class="oj-segmented" role="radiogroup" aria-label="Comparison mode">
+                                <label
+                                    ><input type="radio" name="compare-mode" value="slider" checked /><span
+                                        >Slider</span
+                                    ></label
+                                >
+                                <label
+                                    ><input type="radio" name="compare-mode" value="side" /><span
+                                        >Side by Side</span
+                                    ></label
+                                >
+                            </div>
+                        </div>
+                    </div>
+                    <div class="compare-stage">
+                        <div id="compare-viewer"></div>
+                        <p id="compare-status" class="oj-caption" role="status" hidden></p>
+                    </div>
+                    <div class="compare-footer">
+                        <dl class="compare-metrics" aria-live="polite" aria-atomic="true">
+                            <div>
+                                <dt>Input</dt>
+                                <dd id="compare-input"></dd>
+                            </div>
+                            <div>
+                                <dt>Output</dt>
+                                <dd id="compare-output"></dd>
+                            </div>
+                            <div>
+                                <dt>Change</dt>
+                                <dd id="compare-change"></dd>
+                            </div>
+                            <div>
+                                <dt>SSIM</dt>
+                                <dd id="compare-ssim"></dd>
+                            </div>
+                        </dl>
+                        <div class="compare-info">
+                            <button
+                                class="oj-button oj-button-ghost oj-button-compact"
+                                type="button"
+                                aria-label="About the measurements"
+                                aria-describedby="compare-tip"
+                            >
+                                <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                            </button>
+                            <span id="compare-tip" role="tooltip"
+                                >Cropping and resizing also affect file size. SSIM compares both images at the same
+                                export dimensions, with transparency composited over white.</span
+                            >
+                        </div>
+                        <div class="compare-controls">
+                            <select class="oj-select" id="compare-format" aria-label="Export format">
+                                <option value="jpeg">JPEG</option>
+                                <option value="png">PNG</option>
+                                <option value="webp">WebP</option>
+                                <option value="avif">AVIF</option>
+                            </select>
+                            <label class="oj-label" for="compare-quality">Quality</label>
+                            <input class="oj-range" id="compare-quality" type="range" min="1" max="100" />
+                            <output id="compare-value" for="compare-quality" class="oj-badge oj-badge-accent"></output>
+                        </div>
+                        <button class="oj-button oj-button-primary" id="compare-apply" type="button" disabled>
+                            Apply to Batch
+                        </button>
+                    </div>
+                    <p id="compare-reason" class="oj-helper" hidden></p>
+                    <p id="compare-hint" class="oj-helper" hidden>
+                        To apply changes, select one preset or use custom settings.
+                    </p>
+                </div>
             </main>
 
             <main id="presets-view" class="presets-workspace app-view" hidden>

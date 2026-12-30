@@ -16,7 +16,7 @@ export function initPreferences({ container, appInfo, onAbout, invoke, onLanguag
         setLanguage(language);
         translatePage();
         invoke('set_menu_labels', {
-            views: [t('Convert'), t('Presets'), t('Watched Folders'), t('Settings')],
+            views: [t('Convert'), t('Compare'), t('Presets'), t('Watched Folders'), t('Settings')],
             about: t('About BulkPixel'),
         }).catch(error => console.error('Unable to update menu labels', error));
     }

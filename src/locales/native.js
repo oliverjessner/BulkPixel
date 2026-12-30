@@ -1,4 +1,11 @@
 export default {
+    'Choose a regular image file.': 'Wähle eine Bilddatei aus.',
+    'The preview is too large. Reduce the export dimensions to at most 33,554,432 pixels.':
+        'Die Vorschau ist zu groß. Verkleinere das Exportbild auf höchstens 33.554.432 Pixel.',
+    'The export dimensions changed during encoding.': 'Die Bildgröße hat sich beim Kodieren geändert.',
+    'The source changed during preview. Try again.': 'Die Quelldatei wurde geändert. Versuche es erneut.',
+    'Not enough memory to display this preview.': 'Für diese Vorschau ist nicht genug Arbeitsspeicher verfügbar.',
+    'Preview state unavailable.': 'Die Vorschau ist nicht verfügbar.',
     'Cannot overwrite an input image: {path}': 'Eingabebild kann nicht überschrieben werden: {path}',
     'Crop ratio values must be positive integers.': 'Gib für das Seitenverhältnis ganze Zahlen ab 1 ein.',
     'Crop dimensions must be positive integers.': 'Gib für Breite und Höhe des Ausschnitts ganze Zahlen ab 1 ein.',

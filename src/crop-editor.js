@@ -66,6 +66,7 @@ export function createCropEditor(dialog, invoke) {
         const reference = images[index];
         drag = null;
         session.index = index;
+        session.selectImage(reference.id);
         source = transformedDimensions(reference, transform);
         frame.style.setProperty('--image-aspect', source.width / source.height);
         orientThumbnail(image, transform);
@@ -194,11 +195,11 @@ export function createCropEditor(dialog, invoke) {
         image.removeAttribute('src');
     });
 
-    return (trigger, images, settings, referenceId, commit) => {
+    return (trigger, images, settings, referenceId, commit, selectImage) => {
         const draft = structuredClone(settings.cropDraft);
         const crop = activeCrop(draft);
         const margins = crop.mode === 'edges';
-        session = { draft, crop, images: [...images], transform: settings.transform, commit };
+        session = { draft, crop, images: [...images], transform: settings.transform, commit, selectImage };
         fields.replaceChildren(
             ...(margins
                 ? edges.map((key, i) => numberField(key, t(edgeLabels[i]), 0))

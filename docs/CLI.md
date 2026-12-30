@@ -3,7 +3,16 @@
 BulkPixel ships with a CLI. In the DMG, it is included as a `bulkpixel` symlink next to `BulkPixel.app`.
 The symlink points to the app binary. Running the binary without arguments opens the desktop app; running CLI commands executes BulkPixel in the terminal.
 
-The macOS Dock menu provides `Convert`, `Presets`, and `Watched Folders` shortcuts for navigating the running desktop app. The CLI exposes the same workflows through `bulkpixel convert`, `bulkpixel presets`, and `bulkpixel watched-folders`; these commands operate in the terminal instead of switching desktop views.
+The macOS Dock menu opens Convert, Compare, Presets, Watched Folders and Settings in the running desktop app. Use `bulkpixel convert`, `bulkpixel presets` and `bulkpixel watched-folders` for the corresponding terminal workflows.
+
+**Compare** is a desktop-only view because the divider, synchronized pan and zoom, and temporary Before view need an interactive image surface. The preview uses the same encoder as the CLI. **Apply to Batch** changes only the current desktop draft and leaves stored presets unchanged. For example, to export an image with a clockwise turn, square crop, width of 256 pixels and WebP quality 82, run
+
+```sh
+bulkpixel convert --input ./photo.png --output-dir ./exports \
+  --rotate 90 --crop-ratio 1:1 --width 256 --format webp --quality 82
+```
+
+Use `--format jpeg`, `webp` or `avif` with `--quality 1` through `--quality 100`. Omit quality for PNG. The CLI performs the export and records successes. Preview measurements, SSIM and view controls have no CLI flags.
 
 The desktop sidebar starts expanded and saves its state locally under `bulkpixel.sidebar.collapsed`. This display preference has no CLI flag. Clicking the logo opens the same statistics available through `bulkpixel stats`.
 
