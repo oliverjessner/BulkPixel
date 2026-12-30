@@ -1,5 +1,3 @@
-# Unreleased
-
 ## 4.1.0
 
 - Open Compare to inspect the actual JPEG, WebP, AVIF or PNG preview against the uncompressed image after cropping and resizing. Drag the divider or zoom both images side by side to check fine details.

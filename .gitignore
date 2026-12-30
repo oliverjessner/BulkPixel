@@ -11,6 +11,7 @@ src-tauri/target/
 src-tauri/binaries/
 src-tauri/resources/url-import/
 .url-import-cache/
+.blood-cache/
 .bulkpixel-publish.lock/
 .DS_Store
 .env

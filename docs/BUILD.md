@@ -4,9 +4,11 @@ Use an Apple Silicon Mac running macOS 15 or later with Xcode Command Line Tools
 
 ## Set up Blood
 
-The [installer](../scripts/install-blood.sh) downloads [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) to a fresh temporary directory. It verifies the archive against the [upstream SHA-256](https://github.com/oliverjessner/ssim-blood/blob/ad2e52d18c6029187012efc9ae883d59532ec155/.github/workflows/ci.yml) before extraction. It leaves the matching `std-store` beside `blood` and prints the executable path. The macOS CI job uses this same installer.
+After `npm ci`, start the desktop app with `npm run dev`. The native npm commands resolve Blood before starting Tauri or Cargo. They use an explicit `BLOOD` first, then Blood 0.0.28 on `PATH`, then the verified copy in `.blood-cache/0.0.28-macos-arm64/`. If an old temporary path is still set, run `unset BLOOD` to return to automatic selection.
 
-Run from the repository root in one shell.
+On a cache miss the [installer](../scripts/install-blood.sh) downloads [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) and verifies the archive against the [upstream SHA-256](https://github.com/oliverjessner/ssim-blood/blob/ad2e52d18c6029187012efc9ae883d59532ec155/.github/workflows/ci.yml) before extraction. It keeps the matching `std-store` beside `blood` and prints the executable path. The ignored cache survives new terminals and `npm ci`. The macOS CI job uses the same installer. Browser-only commands skip this step.
+
+For direct `cargo` commands, prepare the environment in the shell that will run Cargo.
 
 ```sh
 rustup toolchain install --no-self-update
@@ -15,7 +17,7 @@ BLOOD="$(sh scripts/install-blood.sh)" && export BLOOD
 "$BLOOD" --version
 ```
 
-For an existing verified toolchain, set `BLOOD` to the absolute path of the executable or leave it unset and put its directory on `PATH`. Check with `"${BLOOD:-blood}" --version`. Keep the whole release directory together outside the checkout. The crate checks for version 0.0.28 and compiles the SSIM kernel offline into a static library. The built app can compare local files offline without the compiler or its standard library.
+For an existing verified toolchain, set `BLOOD` to the absolute path of the executable or leave it unset and put its directory on `PATH`. Check with `"${BLOOD:-blood}" --version`. Keep the whole release directory together. The crate checks for version 0.0.28 and compiles the SSIM kernel offline into a static library. The built app can compare local files offline without the compiler or its standard library.
 
 ## Check a clean checkout
 

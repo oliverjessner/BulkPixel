@@ -16,7 +16,7 @@ git diff
 
 ## Checks and dry run
 
-Use the pinned [Node.js](../.node-version) and [Rust](../rust-toolchain.toml) versions, Xcode Command Line Tools and Homebrew packages `dav1d` and `pkgconf`. [Set up Blood 0.0.28 and its matching standard library](BUILD.md) in the shell that runs the checks and builds the app. Install the test browsers below or set `CHROME_PATH` to an existing executable and install WebKit.
+Use the pinned [Node.js](../.node-version) and [Rust](../rust-toolchain.toml) versions, Xcode Command Line Tools and Homebrew packages `dav1d` and `pkgconf`. The native npm commands [resolve and cache Blood 0.0.28 and its matching standard library](BUILD.md) before launching Cargo. Install the test browsers below or set `CHROME_PATH` to an existing executable and install WebKit.
 
 ```sh
 npm ci
