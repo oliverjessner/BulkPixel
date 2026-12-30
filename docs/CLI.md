@@ -5,7 +5,7 @@ The symlink points to the app binary. Running the binary without arguments opens
 
 The macOS Dock menu opens Convert, Compare, Presets, Watched Folders and Settings in the running desktop app. Use `bulkpixel convert`, `bulkpixel presets` and `bulkpixel watched-folders` for the corresponding terminal workflows.
 
-**Compare** is a desktop-only view because the divider, synchronized pan and zoom, and temporary Before view need an interactive image surface. The preview uses the same encoder as the CLI. **Apply to Batch** changes only the current desktop draft and leaves stored presets unchanged. For example, to export an image with a clockwise turn, square crop, width of 256 pixels and WebP quality 82, run
+**Compare** is a desktop-only view because the divider, synchronized pan and zoom, and temporary Before view need an interactive image surface. The preview uses the same encoder as the CLI. **Apply Settings** returns to Convert with the selected format and applicable quality in the current draft. It leaves stored presets unchanged and exports no files. For example, to export an image with a clockwise turn, square crop, width of 256 pixels and WebP quality 82, run
 
 ```sh
 bulkpixel convert --input ./photo.png --output-dir ./exports \

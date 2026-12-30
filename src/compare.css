@@ -5,10 +5,6 @@
     height: 100%;
 }
 
-#compare-view {
-    overflow: auto;
-}
-
 #compare-empty:not([hidden]) {
     height: 100%;
     display: grid;
@@ -24,15 +20,54 @@
 }
 
 #compare-workspace:not([hidden]) {
+    --panel-padding: var(--oj-space-5);
+    --panel-gap: var(--oj-space-4);
+    --compare-stage-bg: color-mix(in srgb, var(--oj-bg) 85%, black);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 30.5%, 408px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: var(--panel-gap);
+}
+
+#compare-workspace:has(#compare-settings[hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+}
+
+#compare-workspace > .oj-panel {
+    border-color: var(--oj-border-strong);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--oj-surface) 40%, var(--oj-bg));
+    padding: var(--oj-space-4) var(--panel-padding);
+    font-size: var(--oj-text-lg);
+}
+
+[data-oj-theme='light'] #compare-workspace:not([hidden]) {
+    --compare-stage-bg: var(--oj-bg);
+}
+
+[data-oj-theme='light'] #compare-workspace > .oj-panel {
+    background: var(--oj-surface);
+    border-color: var(--oj-border);
+}
+
+#compare-workspace .oj-heading-3 {
+    font-size: var(--oj-text-xl);
+}
+
+#compare-preview {
     display: flex;
     flex-direction: column;
     gap: var(--oj-space-3);
+    min-height: 0;
+    overflow: auto;
 }
 
 .compare-toolbar,
-.compare-navigation,
 .compare-tools,
-.compare-controls {
+#compare-navigation:not([hidden]),
+#compare-presets:not([hidden]),
+.compare-shortcuts {
     display: flex;
     align-items: center;
     gap: var(--oj-space-2);
@@ -40,11 +75,23 @@
 }
 
 .compare-toolbar {
+    gap: var(--oj-space-4);
     flex-wrap: wrap;
+    margin-bottom: var(--oj-space-1);
 }
 
-.compare-navigation {
-    flex: 1 1 20rem;
+.compare-heading {
+    flex: 1 1 13rem;
+    min-width: 0;
+}
+
+#compare-filename {
+    color: var(--oj-text-soft);
+}
+
+#compare-navigation:not([hidden]) {
+    gap: var(--oj-space-1);
+    margin-top: var(--oj-space-1);
 }
 
 #compare-position {
@@ -52,39 +99,137 @@
     font-variant-numeric: tabular-nums;
 }
 
-.compare-tools {
-    margin-inline-start: auto;
-}
-
-#compare-view .oj-select {
-    width: auto;
-    min-height: var(--oj-control-height);
+#compare-image,
+#compare-preset {
+    appearance: none;
+    width: 100%;
+    min-height: var(--oj-control-height-compact);
     min-width: 0;
     text-overflow: ellipsis;
     font-size: var(--oj-text-sm);
+    padding-block: var(--oj-space-1);
+    padding-right: var(--oj-space-8);
 }
 
-#compare-view #compare-image {
+.compare-picker {
+    position: relative;
+    min-width: 0;
     flex: 1;
-    width: 0;
 }
 
-#compare-view #compare-preset {
-    max-width: min(100%, 14rem);
+.compare-picker i {
+    position: absolute;
+    top: 50%;
+    right: var(--oj-space-3);
+    translate: 0 -50%;
+    pointer-events: none;
+    font-size: var(--oj-text-xs);
+    color: var(--oj-text-soft);
 }
 
-#compare-mode {
+#compare-presets .compare-picker {
+    max-width: min(45%, 14rem);
+    flex-basis: 45%;
+}
+
+.compare-tools {
+    margin-inline-start: auto;
+    gap: var(--oj-space-6);
+    flex-wrap: wrap;
+}
+
+#compare-workspace .oj-segmented {
     flex-wrap: nowrap;
+    gap: 0;
     white-space: nowrap;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+    border-color: var(--oj-border-strong);
+    background: color-mix(in srgb, var(--oj-surface) 50%, var(--oj-bg));
+}
+
+#compare-workspace .oj-segmented label span,
+#compare-zoom > button,
+#compare-zoom-menu {
+    min-height: 38px;
+    font: inherit;
+    font-size: var(--oj-text-md);
+    font-weight: var(--oj-weight-semibold);
+    padding: var(--oj-space-1) var(--oj-space-4);
+    border-radius: 6px;
+    color: var(--oj-text);
+    cursor: pointer;
+}
+
+#compare-mode label:first-child span,
+#compare-fit {
+    min-width: 5rem;
+}
+
+#compare-fit i {
+    display: none;
+}
+
+#compare-zoom > button,
+#compare-zoom-menu {
+    border: 1px solid transparent;
+    background: none;
+}
+
+#compare-zoom > button:hover,
+#compare-zoom-menu:hover {
+    background: var(--oj-surface-hover);
+}
+
+#compare-zoom > button:disabled,
+#compare-zoom-menu:disabled {
+    color: var(--oj-text-disabled);
+    cursor: not-allowed;
+}
+
+#compare-zoom > button[aria-pressed='true'],
+#compare-zoom-menu:has(#compare-zoom-level:not(:empty)),
+#compare-zoom-options [aria-checked='true'] {
+    background: var(--oj-accent-soft);
+    border-color: var(--oj-accent-border);
+}
+
+#compare-zoom-menu {
+    display: flex;
+    align-items: center;
+    padding-inline: var(--oj-space-2);
+}
+
+#compare-zoom-menu i {
+    font-size: var(--oj-text-xs);
+    color: var(--oj-text-soft);
+}
+
+#compare-zoom-level {
+    min-height: 0;
+    padding: 0;
+    border: none;
+    color: inherit;
+    font: inherit;
+}
+
+#compare-zoom-level:not(:empty) {
+    margin-right: var(--oj-space-1);
+}
+
+#compare-zoom-options {
+    min-width: 7rem;
 }
 
 .compare-stage {
     flex: 1;
-    min-height: 8rem;
+    min-height: 7rem;
     position: relative;
     border-radius: var(--oj-radius-md);
-    background-color: var(--oj-surface);
-    box-shadow: inset 0 0 0 1px var(--oj-border);
+    background: var(--compare-stage-bg);
+    border: 1px solid var(--oj-border);
+    padding: var(--oj-space-2);
 }
 
 #compare-viewer {
@@ -97,7 +242,6 @@
     inset-inline: var(--oj-space-3);
     bottom: var(--oj-space-3);
     width: fit-content;
-    max-width: calc(100% - 2 * var(--oj-space-3));
     margin-inline: auto;
     padding: var(--oj-space-2) var(--oj-space-3);
     border-radius: var(--oj-radius-md);
@@ -112,117 +256,308 @@
     color: var(--oj-danger);
 }
 
-.compare-footer {
-    display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--oj-space-3);
-}
-
-.compare-metrics {
-    margin: 0;
-    display: flex;
+.compare-shortcuts {
     justify-content: space-between;
-    gap: var(--oj-space-3);
-    font-variant-numeric: tabular-nums;
-    font-size: var(--oj-text-sm);
+    font-size: var(--oj-text-md);
+    margin-top: calc(-1 * var(--oj-space-1));
+    color: var(--oj-text-soft);
 }
 
-.compare-metrics dt {
-    color: var(--oj-text-muted);
-    font-size: var(--oj-text-xs);
+.compare-shortcuts kbd {
+    margin-inline: var(--oj-space-1);
+    padding: var(--oj-space-1) var(--oj-space-2);
+    border: 1px solid var(--oj-border-control);
+    border-bottom-width: 2px;
+    border-radius: var(--oj-radius-sm);
+    font: inherit;
+    color: var(--oj-text);
 }
 
-.compare-metrics dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-    font-weight: var(--oj-weight-bold);
+#compare-toggle,
+#compare-info,
+#compare-navigation button {
+    width: var(--oj-control-height-compact);
+    min-height: var(--oj-control-height-compact);
+    height: var(--oj-control-height-compact);
+    padding: 0;
+    color: var(--oj-text-soft);
+    background: transparent;
+    border-color: transparent;
 }
 
-#compare-change[data-growth='true'] {
-    color: var(--oj-warning);
-}
-
-.compare-info {
-    position: relative;
-}
-
-#compare-tip {
-    position: absolute;
-    z-index: var(--oj-z-tooltip);
-    bottom: 100%;
-    right: 50%;
-    translate: 50% 0;
-    width: min(19rem, 90cqi);
-    padding: var(--oj-space-3);
-    box-shadow: var(--oj-shadow-md);
-    border-radius: var(--oj-radius-md);
+#compare-toggle:hover,
+#compare-info:hover,
+#compare-navigation button:enabled:hover {
     background: var(--oj-surface-active);
-    font-size: var(--oj-text-sm);
+    color: var(--oj-text);
 }
 
-.compare-info:not(:hover, :focus-within) #compare-tip {
-    display: none;
+#compare-toggle[aria-expanded='false'] {
+    color: var(--oj-accent-text);
+    border-color: var(--oj-accent-border);
 }
 
-.compare-controls {
-    padding-inline: var(--oj-space-2);
+#compare-settings:not([hidden]) {
+    display: block;
+    overflow: auto;
+    min-height: 0;
+}
+
+#compare-settings .oj-label {
+    color: var(--oj-text);
+    font-size: inherit;
+}
+
+#compare-settings .field-group {
+    padding: var(--oj-space-5) 0 0;
+}
+
+#compare-format label + label {
+    border-inline-start: 1px solid var(--oj-border-strong);
+}
+
+#compare-format label span {
+    padding-inline: var(--oj-space-1);
 }
 
 #compare-quality {
     min-width: 0;
-    flex: 1;
+    min-height: 24px;
 }
 
 #compare-value {
-    min-width: 3rem;
+    min-width: 3.25rem;
+    min-height: 30px;
     justify-content: center;
+    font-size: var(--oj-text-md);
+    border-radius: var(--oj-radius-md);
 }
 
-@container content (max-width: 1040px) {
-    #compare-tip {
-        right: 0;
-        translate: none;
+#compare-info i {
+    font-size: var(--oj-text-lg);
+}
+
+.compare-result {
+    border-top: 1px solid var(--oj-border-strong);
+    margin-top: var(--oj-space-8);
+    padding-top: var(--oj-space-6);
+}
+
+.compare-metrics {
+    margin: var(--oj-space-2) 0 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.compare-metrics > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--oj-space-2);
+    min-height: 38px;
+}
+
+.compare-metrics > div + div {
+    border-top: 1px solid var(--oj-border);
+}
+
+.compare-metrics dt {
+    display: flex;
+    align-items: center;
+    color: var(--oj-text-soft);
+}
+
+.compare-metrics dd {
+    margin: 0;
+    text-align: end;
+    overflow-wrap: anywhere;
+    font-weight: var(--oj-weight-semibold);
+}
+
+#compare-tip {
+    inset: auto;
+    width: min(20rem, 90cqi);
+    max-width: calc(100vw - var(--oj-space-8));
+    font-size: var(--oj-text-sm);
+}
+
+#compare-change[data-growth='true'],
+#compare-warning {
+    color: var(--oj-warning);
+}
+
+#compare-warning:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: var(--oj-space-3);
+    margin-top: var(--oj-space-3);
+}
+
+#compare-action-bar {
+    grid-column: 1 / -1;
+}
+
+#compare-action-bar .status-meta {
+    font-size: var(--oj-text-md);
+}
+
+#compare-apply {
+    min-height: 44px;
+    padding-inline: var(--oj-space-6);
+    font-size: inherit;
+    flex-shrink: 0;
+}
+
+@container content (min-width: 1240px) {
+    #compare-view {
+        padding: var(--oj-space-3) var(--oj-space-2) 0;
     }
-    .compare-footer {
-        grid-template-columns: 1fr auto auto;
-        gap: var(--oj-space-2);
-    }
-    .compare-metrics {
-        grid-column: span 2;
-    }
-    .compare-controls {
-        grid-column: span 2;
-        padding: 0;
-    }
-    #compare-apply {
-        grid-column: 3;
+
+    #compare-zoom #compare-100 {
+        padding-left: var(--oj-space-6);
     }
 }
 
-@container content (max-width: 620px) {
+@container content (max-width: 1239px) {
     #compare-workspace:not([hidden]) {
-        gap: var(--oj-space-2);
+        --panel-padding: var(--oj-space-4);
+        --panel-gap: var(--oj-space-3);
     }
+
+    #compare-workspace > .oj-panel {
+        font-size: var(--oj-text-md);
+    }
+
+    #compare-workspace .oj-heading-3 {
+        font-size: var(--oj-text-lg);
+    }
+
     .compare-tools {
-        width: 100%;
-        justify-content: space-between;
+        gap: var(--oj-space-3);
     }
-    #compare-mode span {
+
+    #compare-workspace .oj-segmented label span,
+    #compare-zoom > button {
+        font-size: var(--oj-text-sm);
+        min-width: 0;
         padding-inline: var(--oj-space-2);
     }
-    .compare-navigation {
-        flex-basis: 100%;
+
+    #compare-zoom #compare-fit {
+        min-width: 3.5rem;
     }
-    .compare-footer {
-        grid-template-columns: 1fr auto;
+}
+
+@container content (max-width: 940px) {
+    #compare-workspace:not([hidden]) {
+        --panel-padding: var(--oj-space-3);
+        --panel-gap: var(--oj-space-2);
     }
-    .compare-metrics {
-        grid-column: 1;
-        gap: var(--oj-space-1);
+
+    #compare-workspace > .oj-panel {
+        padding-block: var(--oj-space-2);
+    }
+
+    .compare-toolbar,
+    .compare-tools,
+    #compare-preview {
+        gap: var(--oj-space-2);
+    }
+
+    .compare-toolbar {
+        margin: 0;
+    }
+
+    .compare-tools {
+        margin: 0;
+        justify-content: space-between;
+    }
+
+    #compare-workspace .oj-segmented label span,
+    #compare-zoom > button,
+    #compare-zoom-menu {
+        min-height: 30px;
+        padding-inline: var(--oj-space-1);
         font-size: var(--oj-text-xs);
     }
+
+    .compare-shortcuts {
+        font-size: var(--oj-text-xs);
+    }
+}
+
+@container content (max-width: 750px) {
+    #compare-workspace:not([hidden]) {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) clamp(9rem, 27dvh, 20rem) auto;
+    }
+
+    .compare-heading {
+        display: flex;
+        align-items: center;
+        gap: var(--oj-space-2);
+        flex: 1 1 100%;
+    }
+
+    #compare-navigation:not([hidden]) {
+        margin-top: 0;
+        flex: 1;
+    }
+
+    .compare-tools {
+        flex: 1 1 100%;
+    }
+
+    .compare-stage {
+        min-height: 5rem;
+        padding: var(--oj-space-1);
+    }
+
+    #compare-settings .field-group {
+        padding-top: var(--oj-space-2);
+        gap: var(--oj-space-1);
+    }
+
+    .compare-result {
+        margin-top: var(--oj-space-3);
+        padding-top: var(--oj-space-2);
+    }
+
+    .compare-metrics > div {
+        min-height: 30px;
+    }
+
+    #compare-action-bar {
+        flex-direction: row;
+        align-items: center;
+        gap: var(--oj-space-2);
+        min-height: 0;
+    }
+
+    #compare-action-bar .status-meta,
+    #compare-summary,
     #compare-apply {
-        grid-column: 1 / -1;
+        font-size: var(--oj-text-xs);
+    }
+
+    #compare-summary {
+        text-wrap: balance;
+    }
+
+    #compare-apply {
+        min-height: var(--oj-control-height);
+        padding-inline: var(--oj-space-2);
+    }
+}
+
+/* Preserve the direct 100% button when the extra zoom value also needs room. */
+@container content (max-width: 440px) {
+    #compare-zoom:has(#compare-zoom-level:not(:empty)) #compare-fit {
+        min-width: 2rem;
+        font-size: 0;
+    }
+
+    #compare-zoom:has(#compare-zoom-level:not(:empty)) #compare-fit i {
+        display: inline-block;
+        font-size: var(--oj-text-sm);
     }
 }

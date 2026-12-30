@@ -44,7 +44,7 @@ function paint(canvas, image, view, tile) {
     }
 }
 
-export function createCompareViewer(container, t) {
+export function createCompareViewer(container, t, onZoomChange) {
     const events = new AbortController();
     const on = (target, type, listener) => target.addEventListener(type, listener, { signal: events.signal });
     const create = tag => document.createElement(tag);
@@ -68,7 +68,7 @@ export function createCompareViewer(container, t) {
     divider.setAttribute('aria-label', t('Before/after divider'));
     divider.setAttribute('aria-valuemin', '0');
     divider.setAttribute('aria-valuemax', '100');
-    grip.className = 'fa-solid fa-left-right';
+    grip.className = 'fa-solid fa-right-left';
     grip.setAttribute('aria-hidden', 'true');
     divider.append(grip);
     container.append(before, after, leftLabel, rightLabel, divider);
@@ -152,6 +152,11 @@ export function createCompareViewer(container, t) {
         scheduleDraw();
     }
 
+    function setZoom(value) {
+        dataset.zoom = value;
+        draw();
+    }
+
     function showBefore(active) {
         if (showingBefore === active) return;
         showingBefore = active;
@@ -161,21 +166,28 @@ export function createCompareViewer(container, t) {
     }
 
     function stopDrag() {
-        if (drag && container.hasPointerCapture(drag.id)) container.releasePointerCapture(drag.id);
+        if (drag?.target.hasPointerCapture(drag.id)) drag.target.releasePointerCapture(drag.id);
         drag = null;
     }
 
+    on(container, 'dblclick', event => {
+        if (!view || event.target !== container || event.button !== 0) return;
+        setZoom(dataset.zoom === 'fit' ? '100' : 'fit');
+        onZoomChange?.(dataset.zoom);
+    });
     on(container, 'pointerdown', event => {
         if (!view || !event.isPrimary || event.button !== 0) return;
+        const target = event.target;
+        if (target !== container && target !== divider) return;
         event.preventDefault();
-        const sliding = divider.contains(event.target);
-        (sliding ? divider : container).focus({ preventScroll: true });
-        container.setPointerCapture(event.pointerId);
-        drag = { id: event.pointerId, sliding, x: event.clientX, y: event.clientY, split };
+        target.focus({ preventScroll: true });
+        // Capture on the divider itself so its clicks never become image clicks.
+        target.setPointerCapture(event.pointerId);
+        drag = { id: event.pointerId, target, x: event.clientX, y: event.clientY, split };
     });
     on(container, 'pointermove', event => {
         if (drag?.id !== event.pointerId) return;
-        if (drag.sliding) {
+        if (drag.target === divider) {
             positionDivider(drag.split + ((event.clientX - drag.x) * view.dpr * 100) / view.width);
         } else {
             pan(drag.x - event.clientX, drag.y - event.clientY);
@@ -267,10 +279,7 @@ export function createCompareViewer(container, t) {
             dataset.ready = '';
             draw();
         },
-        setZoom(value) {
-            dataset.zoom = value;
-            draw();
-        },
+        setZoom,
         setMode(value) {
             dataset.mode = value;
             draw();

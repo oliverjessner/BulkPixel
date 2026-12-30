@@ -10,7 +10,12 @@ test('Retina comparison uses exact export pixels, identical crops and bounded ca
         const element = document.querySelector('#compare-viewer');
         element.style.cssText = 'position:fixed;inset:0 auto auto 0;width:452px;height:344px;z-index:1000';
         document.body.append(element);
-        const viewer = createCompareViewer(element, key => key);
+        const zoomChanges = [];
+        const viewer = createCompareViewer(
+            element,
+            key => key,
+            zoom => zoomChanges.push(zoom)
+        );
 
         // Encode source coordinates in red/green. Blue distinguishes the two planes.
         const image = new ImageData(3840, 2160);
@@ -28,6 +33,7 @@ test('Retina comparison uses exact export pixels, identical crops and bounded ca
         return {
             viewer,
             image,
+            zoomChanges,
             pixels(offset = 0) {
                 return Array.from(element.querySelectorAll('canvas'), canvas => [
                     ...canvas.getContext('2d').getImageData(offset, offset, 1, 1).data,
@@ -43,6 +49,16 @@ test('Retina comparison uses exact export pixels, identical crops and bounded ca
     const box = await divider.boundingBox();
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
+    await page.mouse.dblclick(x, y);
+    await page.mouse.dblclick(x, box.y + 10);
+    assert.equal(await view.getAttribute('data-zoom'), 'fit');
+    assert.deepEqual(await subject.evaluate(s => s.zoomChanges), []);
+    await page.mouse.dblclick(x - 70, y);
+    assert.equal(await view.getAttribute('data-zoom'), '100');
+    assert.deepEqual(await pixels(), expected(1468, 736));
+    await page.mouse.dblclick(x - 70, y);
+    assert.equal(await view.getAttribute('data-zoom'), 'fit');
+    assert.deepEqual(await subject.evaluate(s => s.zoomChanges), ['100', 'fit']);
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 90, y, { steps: 4 });
@@ -58,6 +74,7 @@ test('Retina comparison uses exact export pixels, identical crops and bounded ca
     assert.deepEqual(await pixels(), expected(1468, 736));
     await subject.evaluate(s => s.viewer.setMode('side'));
     assert.deepEqual(await pixels(), expected(1694, 736));
+    assert.deepEqual(await subject.evaluate(s => s.zoomChanges), ['100', 'fit']);
 
     await view.press('ArrowRight');
     await page.waitForFunction(s => s.pixels()[0][0] === 1726 % 256, subject);

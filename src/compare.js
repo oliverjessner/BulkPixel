@@ -1,23 +1,31 @@
 import { exportSettings } from './convert-presets.js';
 import { createCompareViewer } from './compare-viewer.js';
 import { createPreviewQueue } from './compare-preview.js';
+import { bindCompareControls, showZoom } from './compare-controls.js';
 import { formatBytes, formatPercent } from './formatters.js';
 import { decimal, localizedMessage, t } from './i18n.js';
 
 function setMetrics(header) {
     const { inputBytes, outputBytes, ssim, ssimError } = header ?? {};
-    const delta = outputBytes - inputBytes;
+    const valid = bytes => Number.isSafeInteger(bytes) && bytes >= 0;
+    const delta = valid(inputBytes) && valid(outputBytes) ? outputBytes - inputBytes : null;
     const change = document.querySelector('#compare-change');
     const reason = document.querySelector('#compare-reason');
-    document.querySelector('#compare-input').textContent = header ? formatBytes(inputBytes) : '—';
-    document.querySelector('#compare-output').textContent = header ? formatBytes(outputBytes) : '—';
-    change.textContent = inputBytes
-        ? (delta > 0 ? '+' : delta < 0 ? '−' : '') + formatPercent((100 * delta) / inputBytes)
-        : '—';
+    const warning = document.querySelector('#compare-warning');
+    document.querySelector('#compare-input').textContent = valid(inputBytes) ? formatBytes(inputBytes) : '—';
+    document.querySelector('#compare-output').textContent = valid(outputBytes) ? formatBytes(outputBytes) : '—';
+    change.textContent =
+        delta !== null && inputBytes > 0
+            ? (delta > 0 ? '+' : delta < 0 ? '−' : '') + formatPercent((100 * delta) / inputBytes)
+            : '—';
     change.dataset.growth = String(delta > 0);
+    warning.hidden = !(delta > 0);
+    warning.querySelector('span').textContent = warning.hidden
+        ? ''
+        : t('{size} larger than input', { size: formatBytes(delta) });
     document.querySelector('#compare-ssim').textContent = Number.isFinite(ssim) ? decimal(ssim, 4) : '—';
-    reason.hidden = !ssimError;
-    reason.textContent = !ssimError
+    reason.hidden = !header || Number.isFinite(ssim);
+    reason.textContent = reason.hidden
         ? ''
         : ssimError === 'dimensions'
           ? t('SSIM requires a width and height of 11 to 16,384 pixels.')
@@ -74,6 +82,16 @@ export function createCompare({ state, invoke, pickImages, apply }) {
         setStatus(localizedMessage(error?.message || String(error || 'Could not create the preview.')), true);
     }
 
+    function updateSummary() {
+        const settings = session.settings;
+        const detail = settings.format === 'png' ? t('Lossless') : t('Quality') + ' ' + settings.quality;
+        get('summary').textContent = [
+            t('image', { count: state.images.length }),
+            settings.format.toUpperCase(),
+            detail,
+        ].join(' · ');
+    }
+
     function request(debounce = false, refreshed = false) {
         const { settings, source } = session;
         session.result = null;
@@ -82,14 +100,17 @@ export function createCompare({ state, invoke, pickImages, apply }) {
         if (session.reset) {
             session.viewer.clear(false);
             queue.forgetReference();
-            zoom.value = 'fit';
+            showZoom(zoom, 'fit');
             zoom.disabled = true;
             viewer.hidden = true;
-            setMetrics();
         }
+        setMetrics();
+        updateSummary();
         quality.disabled = settings.format === 'png';
         get('value').value = quality.disabled ? t('Lossless') : String(settings.quality);
         if (session.invalidSize) {
+            // No new job will supersede a pending result from the previous preset.
+            queue.close();
             fail(t('Check the resize settings in Convert.'));
             return;
         }
@@ -105,10 +126,15 @@ export function createCompare({ state, invoke, pickImages, apply }) {
         const source = state.images[index];
         image.value = state.selectedImageId = source.id;
         image.title = source.name;
-        get('position').textContent = index + 1 + ' / ' + state.images.length;
+        const single = state.images.length === 1;
+        const filename = get('filename');
+        filename.hidden = !single;
+        filename.textContent = filename.title = source.name;
+        get('navigation').hidden = single;
+        get('position').textContent = single ? '' : index + 1 + ' / ' + state.images.length;
         get('previous').disabled = index === 0;
         get('next').disabled = index === state.images.length - 1;
-        if (session.source?.id === source.id) return;
+        if (session.source?.id === source.id) return updateSummary();
         session.source = source;
         session.reset = true;
         request();
@@ -118,7 +144,7 @@ export function createCompare({ state, invoke, pickImages, apply }) {
         session.settings = exportSettings(settings);
         const axis = settings.resizeMode;
         session.invalidSize = ['width', 'height'].includes(axis) && !session.settings.resize[axis];
-        format.value = session.settings.format;
+        for (const radio of format.querySelectorAll('input')) radio.checked = radio.value === session.settings.format;
         quality.value = String(session.settings.quality);
     }
 
@@ -144,22 +170,21 @@ export function createCompare({ state, invoke, pickImages, apply }) {
     function enter() {
         const controller = new AbortController();
         const on = (name, event, handler) => get(name).addEventListener(event, handler, { signal: controller.signal });
-        session = { controller, viewer: createCompareViewer(viewer, t) };
-        button.textContent = t('Apply to {target}', { target: t('Batch') });
+        session = { controller, viewer: createCompareViewer(viewer, t, value => showZoom(zoom, value)) };
+        bindCompareControls(get, session.viewer, controller.signal);
         get('mode').querySelector('[value="slider"]').checked = true;
         on('import', 'click', pickImages);
         on('image', 'change', () => selectImage(image.value));
         on('previous', 'click', () => selectImage(state.images[image.selectedIndex - 1].id));
         on('next', 'click', () => selectImage(state.images[image.selectedIndex + 1].id));
-        on('zoom', 'change', () => session.viewer.setZoom(zoom.value));
         on('mode', 'change', event => session.viewer.setMode(event.target.value));
         on('preset', 'change', () => {
             useSettings(session.presets[preset.selectedIndex]);
             session.reset = true;
             request();
         });
-        on('format', 'change', () => {
-            session.settings.format = format.value;
+        on('format', 'change', event => {
+            session.settings.format = event.target.value;
             request();
         });
         on('quality', 'input', () => {
@@ -212,7 +237,7 @@ export function createCompare({ state, invoke, pickImages, apply }) {
             session.key = key;
             session.presets = presets;
             preset.replaceChildren(...presets.map(item => new Option(item.name, item.id)));
-            preset.hidden = get('hint').hidden = !multi;
+            get('presets').hidden = !multi;
             useSettings(multi ? presets[0] : state);
         }
         if (
