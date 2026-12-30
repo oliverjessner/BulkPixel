@@ -1,5 +1,6 @@
-# Unreleased
+# 4.0.1
 
+- Updated the photo stack icon in the desktop app and browser extension.
 - Expand Conversion, Transform, Crop and Filename independently. Export Settings remembers open sections and keeps the preset picker and output folder visible.
 - Rotate and flip images before resizing. Preview the result in the queue, compare dimensions in Image Info and save transformations in presets for manual batches and Watched Folders. Existing presets keep their original orientation.
 - Use `--rotate`, `--flip-horizontal`, `--flip-vertical` and `--reset-transform` in the CLI, including one-time overrides for a single preset. Copy a preset with `presets duplicate`.
