@@ -6,6 +6,7 @@ use serde::Serialize;
 #[serde(rename_all = "lowercase")]
 pub(crate) enum AppView {
     Convert,
+    Compare,
     Presets,
     #[serde(rename = "magic")]
     WatchedFolders,

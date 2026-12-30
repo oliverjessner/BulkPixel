@@ -1,0 +1,117 @@
+#compare-viewer {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    background: var(--oj-surface-active);
+    border-radius: var(--oj-radius-md);
+}
+
+#compare-viewer:not([data-ready]) > * {
+    display: none;
+}
+
+#compare-viewer:focus-visible {
+    outline: var(--oj-focus-width) solid var(--oj-focus-color);
+    outline-offset: var(--oj-focus-offset);
+}
+
+#compare-viewer[data-pannable] {
+    cursor: grab;
+}
+
+#compare-viewer[data-pannable]:active {
+    cursor: grabbing;
+}
+
+#compare-viewer canvas {
+    position: absolute;
+    pointer-events: none;
+    background: repeating-conic-gradient(var(--oj-surface) 0 25%, var(--oj-border-subtle) 0 50%) 0 0 / 16px 16px;
+}
+
+/* Clip both sides so a transparent pixel can never reveal the other image. */
+#compare-viewer[data-mode='slider']:not([data-before]) canvas:first-of-type {
+    clip-path: inset(0 calc(100% - var(--compare-edge)) 0 0);
+}
+
+#compare-viewer[data-mode='slider'] canvas:last-of-type {
+    clip-path: inset(0 0 0 var(--compare-edge));
+}
+
+#compare-viewer[data-mode='slider'][data-before] :is(canvas:last-of-type, span:last-of-type, #compare-divider) {
+    visibility: hidden;
+}
+
+#compare-viewer[data-mode='side']::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 50%;
+    width: 1px;
+    background: var(--oj-border-strong);
+    pointer-events: none;
+}
+
+#compare-viewer > span {
+    position: absolute;
+    top: var(--oj-space-3);
+    left: var(--oj-space-3);
+    padding: var(--oj-space-1) var(--oj-space-2);
+    border-radius: var(--oj-radius-sm);
+    background: rgb(0 0 0 / 68%);
+    color: white;
+    font-size: var(--oj-text-xs);
+    font-weight: 600;
+    pointer-events: none;
+}
+
+#compare-viewer > span:last-of-type {
+    left: auto;
+    right: var(--oj-space-3);
+}
+
+#compare-divider:not([hidden]) {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: var(--oj-control-height);
+    translate: -50% 0;
+    touch-action: none;
+    cursor: ew-resize;
+}
+
+#compare-divider::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto;
+    width: 2px;
+    background: white;
+    box-shadow: 0 0 2px var(--oj-overlay);
+}
+
+#compare-divider i {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: var(--oj-control-height);
+    aspect-ratio: 1;
+    border-radius: var(--oj-radius-full);
+    color: var(--oj-text);
+    background: var(--oj-surface);
+    box-shadow: 0 1px 5px var(--oj-overlay);
+    font-size: var(--oj-text-sm);
+    pointer-events: none;
+}
+
+#compare-divider:focus-visible i {
+    outline: var(--oj-focus-width) solid var(--oj-focus-color);
+    outline-offset: var(--oj-focus-offset);
+}
+
+#compare-divider:hover i {
+    color: var(--oj-accent-text);
+    background: var(--oj-accent-soft);
+}

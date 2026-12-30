@@ -11,6 +11,7 @@ import {
 import { initPreferences } from './preferences.js';
 import { buildConversionCommand, selectConvertPresets, validatePresetMarkers } from './convert-presets.js';
 import { initExportSections } from './export-settings.js';
+import { createCompare } from './compare.js';
 import { activeCrop, checkCrops, cropDraft, cropError, cropRect, exportDimensions } from './crop.js';
 import { createCropControls } from './crop-controls.js';
 import { createCropEditor } from './crop-editor.js';
@@ -35,6 +36,7 @@ const MAX_RESIZE_DIMENSION = 9999;
 
 const state = {
     view: 'convert',
+    selectedImageId: null,
     images: [],
     summary: null,
     format: 'jpeg',
@@ -96,10 +98,24 @@ const elements = {};
 let inspectorRequestSerial = 0;
 let inspectorReturnFocusImageId = null;
 let browserImports;
+let compare;
 
 window.addEventListener('DOMContentLoaded', async () => {
     cacheElements();
     bindCropControls();
+    compare = createCompare({
+        state,
+        invoke,
+        pickImages,
+        apply(format, quality) {
+            state.format = format;
+            if (format !== 'png') state.quality = quality;
+            clearResults();
+            validateState();
+            selectAppView('convert');
+            elements.appModeButtons.find(button => button.dataset.view === 'convert').focus();
+        },
+    });
     const appInfo = await loadAppInfo();
     state.appVersion = appInfo.version;
     const about = createAppAbout({ appInfo, eventApi, invoke });
@@ -121,6 +137,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         'pagehide',
         () => {
             about.dispose();
+            compare.leave();
             cleanupPreferences();
         },
         { once: true }
@@ -294,7 +311,10 @@ function bindCropControls() {
             document.querySelector(selector),
             () => settings().cropDraft,
             commit,
-            trigger => adjust(trigger, state.images, settings(), state.inspector.imageId, commit)
+            trigger =>
+                adjust(trigger, state.images, settings(), state.selectedImageId, commit, id => {
+                    state.selectedImageId = id;
+                })
         );
     }
     elements.renderCrop = bind(
@@ -363,6 +383,7 @@ function bindEvents() {
     elements.removeAllButton.addEventListener('click', () => {
         releaseUrlImages(state.images);
         state.images = [];
+        state.selectedImageId = null;
         state.metadataByImageId.clear();
         closeImageInspector({ restoreFocus: false, renderAfter: false });
         if (!state.selectedPresetIds.length) state.filenameComponent = '';
@@ -477,8 +498,9 @@ function bindEvents() {
         }
 
         const card = event.target.closest('.preview-card');
-        if (card && state.inspector.open) {
-            selectInspectorImage(card.dataset.imageId);
+        if (card) {
+            state.selectedImageId = card.dataset.imageId;
+            if (state.inspector.open) selectInspectorImage(card.dataset.imageId);
         }
     });
 
@@ -574,6 +596,7 @@ function openImageInspector(imageId, trigger = null) {
         inspectorReturnFocusImageId = imageId;
     }
     state.inspector.open = true;
+    state.selectedImageId = imageId;
     state.inspector.imageId = imageId;
     state.inspector.view = 'summary';
     state.inspector.query = '';
@@ -663,6 +686,9 @@ function removeImage(imageId) {
     const removedSelectedImage = state.inspector.imageId === imageId;
     releaseUrlImages([state.images[removedIndex]]);
     state.images = state.images.filter(image => image.id !== imageId);
+    if (state.selectedImageId === imageId) {
+        state.selectedImageId = state.images[Math.min(removedIndex, state.images.length - 1)]?.id ?? null;
+    }
     state.metadataByImageId.delete(imageId);
     syncResizeReference();
     clearResults();
@@ -936,7 +962,7 @@ async function loadMagicDirectories(options = {}) {
 }
 
 function selectAppView(view, { fromDock = false } = {}) {
-    if (!['convert', 'presets', 'magic', 'settings'].includes(view)) {
+    if (!['convert', 'compare', 'presets', 'magic', 'settings'].includes(view)) {
         return;
     }
     state.view = view;
@@ -1951,5 +1977,6 @@ function setMagicActivity(kind, text, values) {
 
 function render() {
     renderApp(state, elements);
+    compare.sync();
     browserImports?.notifyIdle();
 }

@@ -52,6 +52,20 @@ export function validatePresetMarkers(presets) {
     return '';
 }
 
+// Compare takes the same effective image settings as an export, without paths or destinations.
+export function exportSettings(state) {
+    return {
+        format: state.format,
+        resize: {
+            width: state.resizeMode === 'width' && state.width ? Number(state.width) : null,
+            height: state.resizeMode === 'height' && state.height ? Number(state.height) : null,
+        },
+        quality: state.quality,
+        transform: state.transform ?? 'identity',
+        crop: state.cropDraft ? activeCrop(state.cropDraft) : activeCrop(cropDraft(state.crop)),
+    };
+}
+
 export function buildConversionCommand(state) {
     const images = state.images.map(image => ({ path: image.path }));
     if (state.selectedPresetIds.length > 1) {
@@ -63,14 +77,7 @@ export function buildConversionCommand(state) {
 
     const request = {
         images,
-        format: state.format,
-        resize: {
-            width: state.resizeMode === 'width' && state.width ? Number(state.width) : null,
-            height: state.resizeMode === 'height' && state.height ? Number(state.height) : null,
-        },
-        quality: state.quality,
-        transform: state.transform ?? 'identity',
-        crop: activeCrop(state.cropDraft),
+        ...exportSettings(state),
         filenameComponent: state.filenameComponent,
         filenameMode: state.filenameMode,
         outputDir: state.outputDirectory,

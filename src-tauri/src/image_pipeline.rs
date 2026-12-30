@@ -11,7 +11,8 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use image::{
     codecs::{jpeg::JpegEncoder, png::PngEncoder},
     metadata::Orientation,
-    ColorType, DynamicImage, GenericImageView, ImageBuffer, ImageEncoder, Rgb, RgbImage, RgbaImage,
+    ColorType, DynamicImage, GenericImageView, ImageBuffer, ImageDecoder, ImageEncoder, Rgb,
+    RgbImage, RgbaImage,
 };
 use jxl_oxide::integration::JxlDecoder;
 use resvg::{tiny_skia, usvg};
@@ -21,7 +22,8 @@ use crate::crop::{Crop, CropRect};
 use crate::models::{
     sanitize_component, validate_multiple_preset_markers, CollisionMode, ConversionImageInput,
     ConversionItemResult, ConversionPreset, ConversionRequest, ConversionResponse,
-    ConversionSummary, ExportFormat, LoadedImage, ProbeImagesResponse, RejectedImage, Transform,
+    ConversionSummary, ExportFormat, ExportSettings, LoadedImage, ProbeImagesResponse,
+    RejectedImage, Transform,
 };
 
 pub(crate) const SUPPORTED_EXTENSIONS: &[&str] = &[
@@ -253,6 +255,10 @@ fn validate_request(request: &ConversionRequest) -> Result<(), AppError> {
         ));
     }
 
+    validate_export(&ExportSettings::from(request), request.quality)
+}
+
+pub(crate) fn validate_export(request: &ExportSettings, quality: u8) -> Result<(), AppError> {
     match (request.resize.width, request.resize.height) {
         (Some(width), _) if !is_valid_resize_dimension(width) => {
             return Err(AppError::Validation(
@@ -272,7 +278,7 @@ fn validate_request(request: &ConversionRequest) -> Result<(), AppError> {
         _ => {}
     }
 
-    if !(1..=100).contains(&request.quality) {
+    if !(1..=100).contains(&quality) {
         return Err(AppError::Validation(
             "Quality must be between 1 and 100.".into(),
         ));
@@ -291,13 +297,13 @@ fn preview_image(
     max_height: u32,
 ) -> Result<(u32, u32, String), AppError> {
     let (width, height, preview) = if is_svg(path) {
-        let tree = load_svg_tree(path)?;
+        let tree = load_svg_tree(path, None)?;
         let (width, height) = svg_dimensions(&tree);
         let (preview_width, preview_height) = fit_dimensions(width, height, max_width, max_height);
         let preview = rasterize_svg(&tree, preview_width, preview_height)?;
         (width, height, preview)
     } else {
-        let image = load_raster_image(path)?;
+        let image = load_raster_image(path, RenderTarget::File)?;
         let (width, height) = image.dimensions();
         let preview = if width > max_width || height > max_height {
             image.thumbnail(max_width, max_height)
@@ -350,21 +356,14 @@ fn convert_single_image(
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_else(|| input_path.to_string_lossy().to_string());
 
-    let resized = if is_svg(input_path) {
-        let tree = load_svg_tree(input_path)?;
-        render_svg_export(&tree, request)?
-    } else {
-        let mut image = load_raster_image(input_path)?;
-        apply_transform(&mut image, request.transform);
-        let (rect, target) = export_geometry(request, image.dimensions(), image.color())?;
-        if (rect.width, rect.height) != image.dimensions() {
-            image = image.crop_imm(rect.x, rect.y, rect.width, rect.height);
-        }
-        resize_image(image, target)
-    };
-    let (converted_width, converted_height) = resized.dimensions();
-
-    let bytes = encode_image(&resized, &request.format, request.quality)?;
+    let prepared = prepare_export(
+        input_path,
+        &ExportSettings::from(request),
+        RenderTarget::File,
+        None,
+    )?;
+    let (converted_width, converted_height) = prepared.image().dimensions();
+    let bytes = prepared.encode_image(request.quality)?;
     let output_path = next_available_output_path(
         output_dir,
         &request.filename_component,
@@ -448,6 +447,37 @@ fn write_output(
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RenderTarget {
+    File,
+    Compare,
+}
+
+pub(crate) fn prepare_export(
+    input_path: &Path,
+    request: &ExportSettings,
+    mode: RenderTarget,
+    observe_resource: Option<&(dyn Fn(PathBuf) + Sync)>,
+) -> Result<PreparedExport, AppError> {
+    let resized = if is_svg(input_path) {
+        let tree = load_svg_tree(input_path, observe_resource)?;
+        render_svg_export(&tree, request, mode)?
+    } else {
+        let mut image = load_raster_image(input_path, mode)?;
+        apply_transform(&mut image, request.transform);
+        let (rect, target) = export_geometry(request, image.dimensions(), image.color(), mode)?;
+        if (rect.width, rect.height) != image.dimensions() {
+            image = image.crop_imm(rect.x, rect.y, rect.width, rect.height);
+        }
+        if mode == RenderTarget::Compare && image.dimensions() != target {
+            // Lanczos creates a floating-point intermediate before the horizontal pass.
+            image::Limits::default().reserve_buffer(image.width(), target.1, ColorType::Rgba32F)?;
+        }
+        resize_image(image, target)
+    };
+    Ok(PreparedExport::new(resized, request.format.clone()))
+}
+
 fn apply_transform(image: &mut DynamicImage, transform: Transform) {
     image.apply_orientation(match transform {
         Transform::Identity => return,
@@ -462,9 +492,10 @@ fn apply_transform(image: &mut DynamicImage, transform: Transform) {
 }
 
 fn export_geometry(
-    request: &ConversionRequest,
+    request: &ExportSettings,
     transformed: (u32, u32),
     color: ColorType,
+    mode: RenderTarget,
 ) -> Result<(CropRect, (u32, u32)), AppError> {
     let rect = request
         .crop
@@ -492,7 +523,16 @@ fn export_geometry(
         }
         _ => {}
     }
-    if request.crop != Crop::Original {
+    // Each full-size RGBA8 plane crossing IPC must fit in 128 MiB.
+    // Check before allocating either a resized image or an SVG pixmap.
+    if mode == RenderTarget::Compare && u64::from(target.0) * u64::from(target.1) > 32 * 1024 * 1024
+    {
+        return Err(AppError::Validation(
+            "The preview is too large. Reduce the export dimensions to at most 33,554,432 pixels."
+                .into(),
+        ));
+    }
+    if request.crop != Crop::Original || mode == RenderTarget::Compare {
         // A narrow crop followed by a width or height resize can unexpectedly
         // produce billions of pixels. Check the image crate's default budget
         // before allocating the resampled buffer or SVG pixmap.
@@ -518,9 +558,9 @@ fn resize_image(image: DynamicImage, target: (u32, u32)) -> DynamicImage {
     }
 }
 
-fn load_raster_image(path: &Path) -> Result<DynamicImage, AppError> {
+fn load_raster_image(path: &Path, mode: RenderTarget) -> Result<DynamicImage, AppError> {
     if is_heic(path) || is_jpeg_2000(path) {
-        return load_native_image(path);
+        return load_native_image(path, mode);
     }
 
     if path
@@ -528,7 +568,12 @@ fn load_raster_image(path: &Path) -> Result<DynamicImage, AppError> {
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("jxl"))
     {
-        let decoder = JxlDecoder::new(BufReader::new(fs::File::open(path)?))?;
+        let mut decoder = JxlDecoder::new(BufReader::new(fs::File::open(path)?))?;
+        if mode == RenderTarget::Compare {
+            let mut limits = image::Limits::default();
+            limits.reserve(decoder.total_bytes())?;
+            decoder.set_limits(limits)?;
+        }
         return Ok(DynamicImage::from_decoder(decoder)?);
     }
 
@@ -536,12 +581,13 @@ fn load_raster_image(path: &Path) -> Result<DynamicImage, AppError> {
 }
 
 #[cfg(target_os = "macos")]
-fn load_native_image(path: &Path) -> Result<DynamicImage, AppError> {
-    macos_raster::decode(path, &format_label_from_extension(path)).map_err(AppError::Validation)
+fn load_native_image(path: &Path, mode: RenderTarget) -> Result<DynamicImage, AppError> {
+    macos_raster::decode(path, &format_label_from_extension(path), mode)
+        .map_err(AppError::Validation)
 }
 
 #[cfg(not(target_os = "macos"))]
-fn load_native_image(path: &Path) -> Result<DynamicImage, AppError> {
+fn load_native_image(path: &Path, _mode: RenderTarget) -> Result<DynamicImage, AppError> {
     Err(AppError::Validation(format!(
         "{} input is available only on macOS.",
         format_label_from_extension(path)
@@ -585,7 +631,10 @@ fn fit_dimensions(
     )
 }
 
-fn load_svg_tree(path: &Path) -> Result<usvg::Tree, AppError> {
+fn load_svg_tree(
+    path: &Path,
+    observe_resource: Option<&(dyn Fn(PathBuf) + Sync)>,
+) -> Result<usvg::Tree, AppError> {
     let options = usvg::Options {
         resources_dir: fs::canonicalize(path)
             .ok()
@@ -593,10 +642,19 @@ fn load_svg_tree(path: &Path) -> Result<usvg::Tree, AppError> {
         ..usvg::Options::default()
     };
 
-    let resolvers = usvg::Resolvers {
+    let mut resolvers = usvg::Resolvers {
         font: svg_font_resolver(),
         ..usvg::Resolvers::default()
     };
+    if let Some(observe) = observe_resource {
+        // Follow usvg's path resolution, including failed lookups. A missing
+        // image appearing later changes the export just as an edit would.
+        let resolve = resolvers.image_href.resolve_string;
+        resolvers.image_href.resolve_string = Box::new(move |href, options, resolvers| {
+            observe(options.get_abs_path(Path::new(href)));
+            resolve(href, options, resolvers)
+        });
+    }
     let data = fs::read(path)?;
     usvg::Tree::from_data(&data, &options, &resolvers)
         .map_err(|error| AppError::Svg(error.to_string()))
@@ -614,7 +672,8 @@ fn svg_dimensions(tree: &usvg::Tree) -> (u32, u32) {
 
 fn render_svg_export(
     tree: &usvg::Tree,
-    request: &ConversionRequest,
+    request: &ExportSettings,
+    mode: RenderTarget,
 ) -> Result<DynamicImage, AppError> {
     use tiny_skia::Transform as Matrix;
 
@@ -626,7 +685,7 @@ fn render_svg_export(
         (width, height)
     };
     let (rect, (target_width, target_height)) =
-        export_geometry(request, transformed, ColorType::Rgba8)?;
+        export_geometry(request, transformed, ColorType::Rgba8, mode)?;
 
     // Map continuous SVG coordinates to the same pixel boundaries used by
     // probing and crop geometry. The output pixmap clips the transformed
@@ -674,54 +733,58 @@ fn render_svg(
     Ok(DynamicImage::ImageRgba8(image))
 }
 
-fn encode_image(
-    image: &DynamicImage,
-    format: &ExportFormat,
-    quality: u8,
-) -> Result<Vec<u8>, AppError> {
-    let mut buffer = Vec::new();
+/// Keep the native bit depth for PNG and perform each lossy encoder's pixel
+/// conversion once, including JPEG's white matte. Only these pixels feed Compare.
+pub(crate) struct PreparedExport {
+    image: DynamicImage,
+    format: ExportFormat,
+}
 
-    match format {
-        ExportFormat::Jpeg => {
-            let flattened = flatten_to_rgb8(image);
-            let mut encoder = JpegEncoder::new_with_quality(&mut buffer, quality);
-            encoder.encode(
-                flattened.as_raw(),
-                flattened.width(),
-                flattened.height(),
-                ColorType::Rgb8.into(),
-            )?;
-        }
-        ExportFormat::Png => {
-            let encoder = PngEncoder::new(&mut buffer);
-            image.write_with_encoder(encoder)?;
-        }
-        ExportFormat::Webp => {
-            let rgba = image.to_rgba8();
-            let encoder = webp::Encoder::from_rgba(rgba.as_raw(), rgba.width(), rgba.height());
-            let webp_data = encoder
-                .encode_simple(false, quality as f32)
-                .map_err(|e| AppError::Validation(format!("WebP encoding failed: {e:?}")))?;
-            buffer.extend_from_slice(webp_data.as_ref());
-        }
-        ExportFormat::Avif => {
-            let rgba = image.to_rgba8();
-            let avif_quality = quality.clamp(1, 100);
-            let encoder = image::codecs::avif::AvifEncoder::new_with_speed_quality(
-                &mut buffer,
-                6,
-                avif_quality,
-            );
-            encoder.write_image(
-                rgba.as_raw(),
-                rgba.width(),
-                rgba.height(),
-                ColorType::Rgba8.into(),
-            )?;
-        }
+impl PreparedExport {
+    fn new(image: DynamicImage, format: ExportFormat) -> Self {
+        let image = match format {
+            ExportFormat::Jpeg => DynamicImage::ImageRgb8(flatten_to_rgb8(image)),
+            ExportFormat::Png => image,
+            ExportFormat::Webp | ExportFormat::Avif => DynamicImage::ImageRgba8(image.into_rgba8()),
+        };
+        Self { image, format }
     }
 
-    Ok(buffer)
+    pub(crate) fn image(&self) -> &DynamicImage {
+        &self.image
+    }
+
+    pub(crate) fn encode_image(&self, quality: u8) -> Result<Vec<u8>, AppError> {
+        let mut buffer = Vec::new();
+        let image = &self.image;
+        let (width, height) = image.dimensions();
+        match self.format {
+            ExportFormat::Jpeg => {
+                let mut encoder = JpegEncoder::new_with_quality(&mut buffer, quality);
+                encoder.encode(image.as_bytes(), width, height, ColorType::Rgb8.into())?;
+            }
+            ExportFormat::Png => {
+                let encoder = PngEncoder::new(&mut buffer);
+                image.write_with_encoder(encoder)?;
+            }
+            ExportFormat::Webp => {
+                let encoder = webp::Encoder::from_rgba(image.as_bytes(), width, height);
+                let webp_data = encoder
+                    .encode_simple(false, quality as f32)
+                    .map_err(|e| AppError::Validation(format!("WebP encoding failed: {e:?}")))?;
+                buffer.extend_from_slice(webp_data.as_ref());
+            }
+            ExportFormat::Avif => {
+                let encoder = image::codecs::avif::AvifEncoder::new_with_speed_quality(
+                    &mut buffer,
+                    6,
+                    quality.clamp(1, 100),
+                );
+                encoder.write_image(image.as_bytes(), width, height, ColorType::Rgba8.into())?;
+            }
+        }
+        Ok(buffer)
+    }
 }
 
 fn build_preview_data_url(image: DynamicImage) -> Result<String, AppError> {
@@ -738,25 +801,24 @@ fn build_preview_data_url(image: DynamicImage) -> Result<String, AppError> {
     Ok(format!("data:image/png;base64,{}", BASE64.encode(bytes)))
 }
 
-fn flatten_to_rgb8(image: &DynamicImage) -> RgbImage {
-    let rgba = image.to_rgba8();
+fn flatten_to_rgb8(image: DynamicImage) -> RgbImage {
+    let rgba = image.into_rgba8();
     let (width, height) = rgba.dimensions();
-
     ImageBuffer::from_fn(width, height, |x, y| {
-        let pixel = rgba.get_pixel(x, y);
-        let alpha = pixel[3] as f32 / 255.0;
-        let r = blend_channel(pixel[0], alpha);
-        let g = blend_channel(pixel[1], alpha);
-        let b = blend_channel(pixel[2], alpha);
-        Rgb([r, g, b])
+        Rgb(over_white(rgba.get_pixel(x, y).0))
     })
+}
+
+pub(crate) fn over_white([r, g, b, a]: [u8; 4]) -> [u8; 3] {
+    let alpha = a as f32 / 255.0;
+    [r, g, b].map(|channel| blend_channel(channel, alpha))
 }
 
 fn blend_channel(channel: u8, alpha: f32) -> u8 {
     ((channel as f32 * alpha) + (255.0 * (1.0 - alpha))).round() as u8
 }
 
-fn validate_input_extension(path: &Path) -> Result<(), AppError> {
+pub(crate) fn validate_input_extension(path: &Path) -> Result<(), AppError> {
     let extension = path
         .extension()
         .and_then(|ext| ext.to_str())
@@ -817,6 +879,7 @@ pub(crate) fn format_label_from_extension(path: &Path) -> String {
 
 #[cfg(target_os = "macos")]
 mod macos_raster {
+    use super::RenderTarget;
     use std::{path::Path, ptr::NonNull};
 
     use image::{DynamicImage, RgbaImage};
@@ -825,11 +888,19 @@ mod macos_raster {
     use objc2_core_image::{kCIContextOutputPremultiplied, kCIFormatRGBA8, CIContext, CIImage};
     use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
 
-    pub(super) fn decode(path: &Path, format: &str) -> Result<DynamicImage, String> {
-        autoreleasepool(|_| unsafe { decode_inner(path, format) })
+    pub(super) fn decode(
+        path: &Path,
+        format: &str,
+        mode: RenderTarget,
+    ) -> Result<DynamicImage, String> {
+        autoreleasepool(|_| unsafe { decode_inner(path, format, mode) })
     }
 
-    unsafe fn decode_inner(path: &Path, format: &str) -> Result<DynamicImage, String> {
+    unsafe fn decode_inner(
+        path: &Path,
+        format: &str,
+        mode: RenderTarget,
+    ) -> Result<DynamicImage, String> {
         let path = NSString::from_str(&path.to_string_lossy());
         let url = NSURL::fileURLWithPath(&path);
         // Load the author-provided SDR-compatible representation. Expanding an
@@ -861,6 +932,11 @@ mod macos_raster {
         let buffer_len = row_bytes
             .checked_mul(height as usize)
             .ok_or_else(|| format!("The {format} image is too large to decode."))?;
+        if mode == RenderTarget::Compare {
+            image::Limits::default()
+                .reserve_usize(buffer_len)
+                .map_err(|error| error.to_string())?;
+        }
         let mut pixels = vec![0_u8; buffer_len];
 
         let false_value = NSNumber::new_bool(false);
@@ -1003,8 +1079,8 @@ fn human_size(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        encode_image, next_available_output_path, rasterize_svg, resize_dimensions, resize_image,
-        sanitize_component,
+        next_available_output_path, rasterize_svg, resize_dimensions, resize_image,
+        sanitize_component, PreparedExport, RenderTarget,
     };
     use crate::crop::{Anchor, Crop, Position};
     use crate::models::{
@@ -1335,7 +1411,13 @@ mod tests {
             position: Position::default(),
         };
         oversized.resize.width = Some(1000);
-        assert!(super::export_geometry(&oversized, (4000, 4000), ColorType::Rgba8).is_err());
+        assert!(super::export_geometry(
+            &super::ExportSettings::from(&oversized),
+            (4000, 4000),
+            ColorType::Rgba8,
+            RenderTarget::File
+        )
+        .is_err());
         // With WebP a 1 by 4000 crop at width 5 would need 20000 rows.
         // The small input is still encodable and the batch must continue.
         let mut webp = request.clone();
@@ -1507,7 +1589,8 @@ mod tests {
         for (name, bytes, _, color) in fixtures {
             let path = directory.join(name);
             fs::write(&path, bytes).expect("write input fixture");
-            let decoded = super::load_raster_image(&path).expect("decode fixture");
+            let decoded =
+                super::load_raster_image(&path, RenderTarget::File).expect("decode fixture");
             assert_eq!(decoded.dimensions(), (8, 4), "{name}");
             assert_eq!(decoded.color(), *color, "{name}");
             match *color {
@@ -1821,7 +1904,9 @@ mod tests {
         });
         let image = DynamicImage::ImageRgba16(pixels.clone());
 
-        let encoded = encode_image(&image, &ExportFormat::Png, 100).expect("encode 16-bit PNG");
+        let encoded = PreparedExport::new(image.clone(), ExportFormat::Png)
+            .encode_image(100)
+            .expect("encode 16-bit PNG");
         let decoded = image::load_from_memory_with_format(&encoded, image::ImageFormat::Png)
             .expect("decode 16-bit PNG");
         assert_eq!(decoded.color(), ColorType::Rgba16);
@@ -1830,8 +1915,9 @@ mod tests {
         let target = resize_dimensions(image.width(), image.height(), Some(4), None);
         let resized = resize_image(image, target);
         assert_eq!(resized.color(), ColorType::Rgba16);
-        let resized_encoded =
-            encode_image(&resized, &ExportFormat::Png, 100).expect("encode resized 16-bit PNG");
+        let resized_encoded = PreparedExport::new(resized, ExportFormat::Png)
+            .encode_image(100)
+            .expect("encode resized 16-bit PNG");
         let resized_decoded =
             image::load_from_memory_with_format(&resized_encoded, image::ImageFormat::Png)
                 .expect("decode resized 16-bit PNG");
@@ -1872,7 +1958,8 @@ mod tests {
             String::from_utf8_lossy(&output.stderr)
         );
 
-        let decoded = super::load_raster_image(&heic_path).expect("decode native HEIC");
+        let decoded =
+            super::load_raster_image(&heic_path, RenderTarget::File).expect("decode native HEIC");
         assert_eq!(decoded.dimensions(), (64, 32));
         assert_eq!(decoded.color(), ColorType::Rgba8);
         let decoded = decoded.to_rgba8();
@@ -1921,7 +2008,8 @@ mod tests {
             .unwrap_or_else(|| {
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/test_images/test.heic")
             });
-        let fixture = super::load_raster_image(&fixture_path).expect("decode HDR HEIC fixture");
+        let fixture = super::load_raster_image(&fixture_path, RenderTarget::File)
+            .expect("decode HDR HEIC fixture");
         assert!(fixture.width() > 0 && fixture.height() > 0);
         assert_eq!(fixture.color(), ColorType::Rgba8);
         if let (Ok(expected_width), Ok(expected_height)) = (

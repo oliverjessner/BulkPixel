@@ -14,8 +14,9 @@ use objc2_foundation::{ns_string, MainThreadMarker, NSString};
 
 use crate::app_navigation::AppView;
 
-const ITEMS: [(AppView, &str); 4] = [
+const ITEMS: [(AppView, &str); 5] = [
     (AppView::Convert, "Convert"),
+    (AppView::Compare, "Compare"),
     (AppView::Presets, "Presets"),
     (AppView::WatchedFolders, "Watched Folders"),
     (AppView::Settings, "Settings"),

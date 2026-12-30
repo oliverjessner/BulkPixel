@@ -4,7 +4,7 @@ import { appBrowser, emitAppEvent } from './support/app-browser.mjs';
 
 const toggle = '[data-oj-sidebar-toggle]';
 const tooltip = '[role="tooltip"]';
-const views = ['convert', 'presets', 'magic', 'settings'];
+const views = ['convert', 'compare', 'presets', 'magic', 'settings'];
 
 async function checkLayout(page, collapsed) {
     await page.evaluate(async () => {
@@ -64,7 +64,7 @@ test('sidebar retains the active view, watcher status, statistics and Dock focus
     assert.equal(links.length, views.length);
     assert.deepEqual(
         await page.$$eval('.oj-sidebar-nav [data-view]', nodes => nodes.map(n => n.dataset.view)),
-        views.slice(0, 3)
+        views.slice(0, -1)
     );
     assert.ok(await page.$('.oj-sidebar-footer #app-settings-trigger'));
     assert.equal(await page.$('.oj-app-header'), null);

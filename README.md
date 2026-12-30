@@ -21,6 +21,7 @@ Drag images from Finder, choose **Open With → BulkPixel** or import images fro
 - Rotate and flip the batch with an immediate thumbnail preview.
 - Crop to a ratio or exact size, or trim repeated borders and toolbars from screenshots.
 - Resize by width or height while keeping aspect ratios, and control JPEG, WebP and AVIF quality.
+- Compare a real in-memory export with its uncompressed reference, including file size and structural similarity (SSIM).
 - Add filename prefixes or postfixes and choose where exports are saved.
 - Download images from public image and website URLs, or send images from your browser.
 - Inspect dimensions, color information and embedded metadata.
@@ -77,6 +78,16 @@ Open **Image Info** for a loaded image to check its format, color information an
 Search EXIF, IPTC and XMP metadata and switch between readable labels and raw field names. The **Privacy** section flags GPS coordinates, device serial numbers, camera models and other personal details it finds.
 
 ![BulkPixel Image Info panel showing dimensions, color details and metadata beside the image queue](src/assets/mockups/image_inspector.webp)
+
+## Compare export quality
+
+Load images in **Convert** and open **Compare**. The left side shows the pixels ready for the encoder after transform, crop and resize. The right side shows the decoded export. Drag the divider or focus it and use the arrow keys. Choose **Side by Side** to inspect matching details in both images. At **100 %**, one export pixel maps to one physical screen pixel, including on Retina. Drag or use the arrow keys to pan a zoomed image. Hold Space with the image focused to see **Before**.
+
+![The Compare slider with JPEG quality set to 65](docs/images/compare-light.webp)
+
+Try a quality from 1 to 100 and step through the queue without losing that setting. PNG is lossless and has no quality setting. A positive size change means the export is larger than the input file. Crop and resize affect file size too. SSIM compares the two images at the same export dimensions, with transparency composited over white for the measurement. If either dimension falls outside 11–16,384 pixels, you can still inspect the images without a score. To bound memory, Compare accepts up to 33,554,432 output pixels.
+
+**Apply to Batch** copies the format and applicable quality into the current Convert draft. Leaving another way discards those edits. When multiple presets are selected you can preview each saved preset, but applying changes requires a single preset or **Custom**. Only the regular conversion writes output files or updates statistics.
 
 ## Set up an export
 
@@ -148,7 +159,7 @@ The [architecture guide](docs/ARCHITECTURE.md) shows how the desktop app and CLI
 
 Use the versions in `.node-version` and `rust-toolchain.toml`. Run `npm ci` to install dependencies and copy `oli-designsystem` 1.1.0, its fonts, icons, licenses and i18next into the ignored `src/vendor/` directory. Both Tauri development and builds repeat this step through `prepare:app`. Use `npm run sync:design-system` to refresh local assets or `npm run update:designsystem` to reinstall the exact pin. See `node_modules/oli-designsystem/docs/COMPONENTS.md` and `docs/JS-API.md` in the same package for the public sidebar API.
 
-Run `npm run check` for static checks, unit tests, Rust tests and UI tests in both Chrome and WebKit. Install both browsers with `npm run test:ui:install`. If you already have Chrome, set `CHROME_PATH` and run `npx playwright install webkit`. On Linux, add `--with-deps` to install WebKit’s system libraries. On macOS, `npm run build:check` compiles the desktop binary without creating an installer. Native builds require Homebrew `dav1d` and `pkgconf`.
+Run `npm run check` for static checks, unit tests, Rust tests and UI tests in both Chrome and WebKit. Install both browsers with `npm run test:ui:install`. If you already have Chrome, set `CHROME_PATH` and run `npx playwright install webkit`. On Linux, add `--with-deps` to install WebKit’s system libraries. On macOS, `npm run build:check` compiles the desktop binary without creating an installer. Native builds require Homebrew `dav1d` and `pkgconf` and [Blood 0.0.28 with its matching std-store](docs/BUILD.md) on Apple Silicon. The compiler is only needed at build time.
 
 The [quality workflow](.github/workflows/quality.yml) runs the same Playwright suites on Ubuntu using the runner's sandboxed Chrome and the WebKit build pinned by Playwright. Both engines must pass. Rust tests and the desktop build run on macOS.
 

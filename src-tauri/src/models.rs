@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::crop::Crop;
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ExportFormat {
     Jpeg,
@@ -132,7 +132,7 @@ impl Transform {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct ResizeOptions {
     pub width: Option<u32>,
     pub height: Option<u32>,
@@ -160,6 +160,29 @@ pub struct ConversionRequest {
     pub output_dir: String,
     #[serde(default)]
     pub collision_mode: CollisionMode,
+}
+
+/// Settings that determine the pixels presented to the encoder. Quality only
+/// affects the encoding step and can change without rebuilding these pixels.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub(crate) struct ExportSettings {
+    pub format: ExportFormat,
+    pub resize: ResizeOptions,
+    #[serde(default)]
+    pub transform: Transform,
+    #[serde(default)]
+    pub crop: Crop,
+}
+
+impl From<&ConversionRequest> for ExportSettings {
+    fn from(request: &ConversionRequest) -> Self {
+        Self {
+            format: request.format.clone(),
+            resize: request.resize,
+            transform: request.transform,
+            crop: request.crop,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

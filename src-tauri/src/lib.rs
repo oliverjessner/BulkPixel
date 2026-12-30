@@ -3,6 +3,9 @@ mod app_navigation;
 mod browser_host;
 mod browser_import;
 mod cli;
+mod compare;
+#[cfg(test)]
+mod compare_native;
 pub(crate) mod crop;
 #[cfg(target_os = "macos")]
 mod dock_menu;
@@ -303,6 +306,7 @@ fn release_url_images(state: tauri::State<'_, UrlImportState>, paths: Vec<String
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .manage(compare::CompareState::default())
         .manage(OpenedFilesState::default())
         .manage(AppNavigationState::default())
         .manage(about::AboutState::default())
@@ -331,6 +335,9 @@ pub fn run() {
             show_in_finder,
             probe_images_command,
             crop_preview,
+            compare::compare_preview,
+            compare::compare_preview_current,
+            compare::clear_compare_preview,
             inspect_image_metadata_command,
             bulk_convert_images,
             bulk_convert_presets,
