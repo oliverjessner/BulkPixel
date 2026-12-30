@@ -23,7 +23,9 @@ The [request queue](../src/compare-preview.js) debounces quality input for 150 m
 
 The binary response begins with a little-endian 32-bit header length followed by UTF-8 JSON, optional Before RGBA8 and After RGBA8. The client acknowledges the reference ID it actually received, so skipped responses cannot cause a missing reference. Each plane is limited to 128 MiB before resizing or rasterizing. The [viewer](../src/compare-viewer.js) paints only viewport-sized canvases using a bounded staging tile. Changing the divider, zoom or pan stays local.
 
-![Synchronized panes at 100 percent with the sidebar collapsed](images/compare-dark.webp)
+The [view controls](../src/compare-controls.js) manage zoom, panel visibility and the SSIM tooltip without requesting a new encode. Each pending request clears the previous measurements. **Preview result** reports the active file’s byte counts and score. The action bar summarizes the whole queue and its current draft. **Apply Settings** returns to Convert after the reference check succeeds.
+
+![Compare with a single JPEG, a centered divider and a warning that the export would increase file size](images/compare-dark.webp)
 
 ## Desktop lifecycle
 

@@ -81,13 +81,15 @@ Search EXIF, IPTC and XMP metadata and switch between readable labels and raw fi
 
 ## Compare export quality
 
-Load images in **Convert** and open **Compare**. The left side shows the pixels ready for the encoder after transform, crop and resize. The right side shows the decoded export. Drag the divider or focus it and use the arrow keys. Choose **Side by Side** to inspect matching details in both images. At **100 %**, one export pixel maps to one physical screen pixel, including on Retina. Drag or use the arrow keys to pan a zoomed image. Hold Space with the image focused to see **Before**.
+Load images in **Convert** and open **Compare**. The left side shows the pixels ready for the encoder after transform, crop and resize. The right side shows the decoded export. Drag the divider or focus it and use the arrow keys. Choose **Side by Side** to inspect matching details in both images.
 
-![The Compare slider with JPEG quality set to 65](docs/images/compare-light.webp)
+![Side by Side with the Export Settings panel and the current image's preview result](docs/images/compare-light.webp)
+
+Double-click the preview to switch between **Fit** and **100%**. At 100%, one export pixel maps to one physical screen pixel, including on Retina. Use the zoom menu for 200% and 400%. Drag or use the arrow keys to pan a zoomed image. Hold Space with the image focused to see **Before**. The sliders button below the preview hides or restores **Export Settings**.
 
 Try a quality from 1 to 100 and step through the queue without losing that setting. PNG is lossless and has no quality setting. A positive size change means the export is larger than the input file. Crop and resize affect file size too. SSIM compares the two images at the same export dimensions, with transparency composited over white for the measurement. If either dimension falls outside 11–16,384 pixels, you can still inspect the images without a score. To bound memory, Compare accepts up to 33,554,432 output pixels.
 
-**Apply to Batch** copies the format and applicable quality into the current Convert draft. Leaving another way discards those edits. When multiple presets are selected you can preview each saved preset, but applying changes requires a single preset or **Custom**. Only the regular conversion writes output files or updates statistics.
+**Apply Settings** copies the format and applicable quality into the current draft and returns to Convert. Leaving another way discards those edits. When multiple presets are selected you can preview each saved preset, but applying changes requires a single preset or **Custom**. Only the regular conversion writes output files or updates statistics.
 
 ## Set up an export
 
