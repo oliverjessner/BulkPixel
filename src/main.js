@@ -705,7 +705,7 @@ async function loadAppInfo() {
             .catch(() => invoke('get_app_version'))
             .catch(() => ''),
     ]);
-    return { appName, version, logo: '/assets/icons/logo.png' };
+    return { appName, version, logo: '/assets/logo.svg' };
 }
 
 function renderStatistics() {

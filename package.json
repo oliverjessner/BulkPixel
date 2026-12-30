@@ -19,7 +19,7 @@
         "sync:version": "node scripts/sync-versions.mjs",
         "sync:design-system": "node scripts/sync-designsystem.mjs",
         "update:designsystem": "npm install oli-designsystem@1.1.0 --save-exact && npm run sync:design-system",
-        "sync:icons": "node scripts/generate-icons.mjs",
+        "sync:icons": "node scripts/sync-icons.mjs",
         "lint": "npm run lint:js && npm run lint:rust",
         "lint:js": "eslint . --max-warnings 0",
         "lint:rust": "cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings",
@@ -57,7 +57,7 @@
         "pretest:unit": "npm run prepare:ui",
         "pretest:ui": "npm run prepare:ui",
         "prescreenshots": "npm run prepare:ui",
-        "icons": "node scripts/generate-icons.mjs",
+        "icons": "npm run sync:icons",
         "check:js": "npm run check:versions && npm run check:syntax && npm run lint:js && npm run format:check:js"
     },
     "repository": {
